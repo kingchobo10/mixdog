@@ -32,6 +32,7 @@ use super::lifecycle::Lifecycle;
 use super::lifecycle::ResultInfo;
 use super::lifecycle::ThreadInfo;
 use super::route::clean;
+use super::manifest;
 use super::route::validate_explicit_route;
 use super::seams::CoreLauncher;
 use super::seams::CoreSession;
@@ -431,6 +432,26 @@ pub async fn run_exec(opts: ExecOptions, host: Host<'_>, mut signal: Signal) -> 
         effort: Some(clean(opts.effort.as_deref()).to_lowercase()).filter(|effort| !effort.is_empty()),
         fast: opts.fast,
     };
+    // MuseBot exec-route seam (Q2/Q3, F3): the menu's --provider/--model
+    // override IS this route. A profile "lead" must repeat the run's own
+    // route (profile::parse enforces it), so there is no second
+    // resolve_call_route to implement — adding one would duplicate
+    // validate_explicit_route and could diverge from route-priority.js.
+    // Once, after validation, emit the F2 manifest snapshot (schemaVersion
+    // 1) to stderr as one `mixdog-manifest:` JSON line: stdout stays the
+    // answer, nothing is written to disk, no lock is taken. No deviceId
+    // yet (no Muse login on this device) -> skip, never invent one.
+    if opts.route_profile.is_some() {
+        match manifest::exec_route_manifest(opts, &route, &host.agents_dir) {
+            Ok(json) => sink.err(&format!("mixdog-manifest: {json}\n")),
+            Err(manifest::ManifestSkip::NoDeviceId) => {
+                sink.err("mixdog: musebot manifest skipped: no deviceId in ~/.musebot/settings.json (login first)\n");
+            }
+            Err(manifest::ManifestSkip::Reason(reason)) => {
+                sink.err(&format!("mixdog: musebot manifest skipped: {reason}\n"));
+            }
+        }
+    }
     let lifecycle = opts.json.then(|| {
         Lifecycle::new(sink.clone(), host.now.clone(), format!("exec_{}", uuid::Uuid::new_v4().simple()), &route, &opts.cwd.to_string_lossy(), opts.web_search)
     });

@@ -111,6 +111,10 @@ fn shipped_agents(agents_dir: &Path) -> Vec<String> {
 
 /// Reads and checks the profile: a `lead` route must be the run's own, every other role must be exactly the name of a
 /// shipped agent under `agents_dir`, and no field may be one the exec cannot apply.
+/// F3 (menu override): the run's own route IS the menu's --provider/--model
+/// choice for this call, so the menu wins by construction — the profile
+/// lead cannot differ from it, and this function refuses a profile that
+/// tries. No separate resolve_call_route exists, by design.
 pub fn parse(raw: &str, lead: &LeadRoute<'_>, agents_dir: &Path) -> Result<RouteProfile, String> {
     let document = read_document(raw)?;
     let Some(fields) = document.as_object() else { return Err("--route-profile must be a JSON object".into()) };
