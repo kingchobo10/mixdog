@@ -1,0 +1,14 @@
+# MuseBot config template — all values empty. Fill in on the PC, never commit filled values.
+# No model-role table: roles are decided per task, not fixed in the spec.
+# No API keys in this file. Mixdog's existing provider settings are used for
+# external/compatible keys; no new API input field is created.
+musebot:
+  version: "0.1.0"
+  enabled: false
+  transport: muse-login-direct
+  tailscale_required: false
+storage:
+  local_pc: true
+  google_drive: false
+  other_external: ""
+# No API keys in this file.
