@@ -1,0 +1,1 @@
+{"description":"MuseBot core written from the build spec. No Mixdog source is copied or imported. No external dependencies; Node built-ins only.","engines":{"node":">=22"},"name":"musebot-core","private":true,"scripts":{"test":"node test/smoke.mjs"},"type":"module","version":"0.1.0"}
