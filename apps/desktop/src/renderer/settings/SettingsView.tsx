@@ -80,6 +80,7 @@ const CATEGORY_ICONS = {
   context: Brain,
   'output-style': PenLine,
   providers: Cable,
+  musebot: Bot,
   models: ListChecks,
   git: GitBranch,
   connection: Smartphone,
