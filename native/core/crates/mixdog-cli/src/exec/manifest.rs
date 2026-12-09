@@ -64,11 +64,8 @@ pub fn shipped_agent_names(agents_dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(agents_dir) else {
         return Vec::new();
     };
-    let mut names: Vec<String> = entries
-        .flatten()
-        .filter(|entry| entry.path().join("agent.json").is_file())
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect();
+    let mut names: Vec<String> =
+        entries.flatten().filter(|entry| entry.path().join("agent.json").is_file()).filter_map(|entry| entry.file_name().into_string().ok()).collect();
     names.sort();
     names.dedup();
     names
@@ -159,15 +156,8 @@ pub fn exec_route_manifest(opts: &ExecOptions, route: &Route, agents_dir: &Path)
         return Err(ManifestSkip::NoDeviceId);
     };
     let agents = shipped_agent_names(agents_dir);
-    let manifest = build_exec_route_manifest(
-        &device_id,
-        route,
-        &agents,
-        opts.tool_mode.as_str(),
-        opts.provider_config.is_some(),
-        &iso_now(),
-    )
-    .map_err(ManifestSkip::Reason)?;
+    let manifest = build_exec_route_manifest(&device_id, route, &agents, opts.tool_mode.as_str(), opts.provider_config.is_some(), &iso_now())
+        .map_err(ManifestSkip::Reason)?;
     Ok(serde_json::to_string(&manifest).map_err(|error| ManifestSkip::Reason(error.to_string()))?)
 }
 

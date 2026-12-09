@@ -68,13 +68,11 @@ impl Drop for MusebotWriteLock {
 /// atomic test-and-create: no two callers can both succeed.
 pub fn acquire_musebot_write_lock(data_dir: &Path) -> Result<MusebotWriteLock, LockError> {
     let path = data_dir.join(MUSEBOT_LOCK_FILE);
-    let mut file = OpenOptions::new().create_new(true).write(true).open(&path).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::AlreadyExists {
-            LockError::Busy
-        } else {
-            LockError::Io(error)
-        }
-    })?;
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .map_err(|error| if error.kind() == std::io::ErrorKind::AlreadyExists { LockError::Busy } else { LockError::Io(error) })?;
     // Diagnostics only: a pid inside the lock file, never a secret.
     let _ = writeln!(file, "pid={}", std::process::id());
     Ok(MusebotWriteLock { path, file: Some(file) })
