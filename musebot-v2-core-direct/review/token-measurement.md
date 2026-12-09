@@ -57,3 +57,22 @@
 
 - 입력 3,191 / 출력 2,820 / 총 6,011토큰, 비용 $0.
 - 본 제작 단계 리뷰 1회(18,724토큰)는 위 총계와 별도다.
+
+## 자유도 검수 DeepSeek 1회 (2026-12-10, NanoGPT 경유)
+
+- 모델: `pqhaz/DeepSeek-V4.1-Flash-1017-heretic`
+- 실측 (API 반환 usage 그대로):
+  - 입력(prompt) 토큰: **1,128**
+  - 출력(completion) 토큰: **1,382**
+  - 총 토큰: **2,510**
+  - 비용: **$0** (API 반환 cost: 0, currency USD)
+  - finish_reason: **stop** — 잘림 없음.
+- 결과: 새 구멍 0개. F9(정규식 한계)는 이미 인정된 한계로, AST 보완은 구현하지 않음.
+  처리 기록: `review/freedom-probe.md`.
+- 키 값은 어떤 파일·보고서에도 적지 않았다.
+
+## 자유도 프로브 (로컬 Node)
+
+- `node core/test/freedom-probe.mjs`: 로컬 실행, 토큰 0개, 비용 $0.
+- 결과: PASS 21 / FAIL 0 / TOTAL 21, 설계 오류 0개.
+  (1차 실행 PASS 17 / FAIL 4는 프로브 버그 4개였고, 소스 대조 후 프로브만 고쳐 재실행했다.)
