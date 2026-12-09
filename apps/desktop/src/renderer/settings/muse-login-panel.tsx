@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   createLoginWindow, showLoginWindow, beginAuthentication,
   createLoginSession, markLoginFailed, markMixdogMerged, assertLoginClean,
-} from "../../../../core/muse-login.js";
+} from "../../../../../core/muse-login.js";
 
 export function MuseLoginPanel({ deviceId, deviceName, platform }: {
   deviceId: string; deviceName: string; platform: string;
