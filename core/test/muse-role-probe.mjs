@@ -193,7 +193,7 @@ run("MR-L4", "락 걸린 로그인: raw abort 금지, 설명 문구", () => {
   const r = handleLockedLogin({ deviceId: "dev-1" });
   assert(r.blocked === true && r.message === LOCKED_LOGIN_MESSAGE, "blocked with message");
   assert(r.log.event === "login-blocked-by-lock", "log entry recorded");
-  const w = markLoginFailed(createLoginWindow(), "network down");
+  const w = markLoginFailed(beginAuthentication(showLoginWindow(createLoginWindow())), "network down");
   assert(w.state === "failed" && w.failedReason === "network down", "failure records reason only");
   assertThrows(() => assertLoginClean({ tailscaleUsed: true }), "Tailscale must not be used");
   assertThrows(() => assertLoginClean({ token: "x" }), "must not carry key material");

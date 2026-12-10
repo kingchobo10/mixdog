@@ -60,6 +60,9 @@ export function resolveCallRoute({ menuSelection = null, profile = null, executi
     ?? routes.lead
     ?? profile?.leadFallback
     ?? null;
+  if (profileLead && (!profileLead.provider || !profileLead.model)) {
+    throw new Error("profile lead needs both provider and model");
+  }
 
   if (menuSelection) {
     const overridden = profileLead

@@ -190,12 +190,33 @@ export function createLoginSession({ accountId, deviceId, deviceName, platform }
   };
 }
 
+// Transitions (defect fix 2026-12-10): markLoggedIn (authenticating -> logged-in),
+// markLoginFailed (showing|authenticating -> failed), resetLoginWindow (failed -> idle).
 export function markLoginFailed(window, reason) {
   if (!window) throw new Error("login window is required");
   if (!reason) throw new Error("a failure reason is required");
+  if (window.state !== "showing" && window.state !== "authenticating") {
+    throw new Error(`cannot mark login failed from state: ${window.state}`);
+  }
   // Failure records the reason only. No credential, token, or key material
   // is ever recorded here.
   return { ...window, state: "failed", failedReason: reason };
+}
+
+export function markLoggedIn(window) {
+  if (!window) throw new Error("login window is required");
+  if (window.state !== "authenticating") {
+    throw new Error(`cannot mark logged in from state: ${window.state}`);
+  }
+  return { ...window, state: "logged-in" };
+}
+
+export function resetLoginWindow(window) {
+  if (!window) throw new Error("login window is required");
+  if (window.state !== "failed") {
+    throw new Error(`cannot reset login window from state: ${window.state}`);
+  }
+  return { ...window, state: "idle", failedReason: null, shownAt: null };
 }
 
 export function markMixdogMerged(session, manifest) {

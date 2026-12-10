@@ -115,6 +115,13 @@ const POSTGRES_STORAGE_KEYS = ["storage", "engine", "database", "db", "dialect"]
 
 function collectEntries(value, entries = [], path = "") {
   if (value && typeof value === "object") {
+    if (Array.isArray(value)) {
+      for (const element of value) {
+        entries.push([path, element]);
+        collectEntries(element, entries, path);
+      }
+      return entries;
+    }
     for (const [k, v] of Object.entries(value)) {
       entries.push([path ? `${path}.${k}` : k, v]);
       collectEntries(v, entries, path ? `${path}.${k}` : k);
