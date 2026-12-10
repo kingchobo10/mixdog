@@ -610,7 +610,21 @@ fn state_ddl_creates_the_core_state() {
     assert_eq!(pragma(&conn, "application_id"), i64::from(STATE_APPLICATION_ID));
     assert_eq!(pragma(&conn, "user_version"), i64::from(STATE_USER_VERSION));
     let tables: Vec<String> = objects(&conn).into_iter().filter(|(t, _, _)| t == "table").map(|(_, name, _)| name).collect();
-    assert_eq!(tables, ["meta", "musebot_bots", "musebot_child_sessions", "musebot_needs_you", "musebot_runs", "musebot_schedules", "op_watermarks", "ops", "projects", "rooms"]);
+    assert_eq!(
+        tables,
+        [
+            "meta",
+            "musebot_bots",
+            "musebot_child_sessions",
+            "musebot_needs_you",
+            "musebot_runs",
+            "musebot_schedules",
+            "op_watermarks",
+            "ops",
+            "projects",
+            "rooms"
+        ]
+    );
 }
 
 /// A `user_version` 1 core state file (the frozen v1 DDL, a row written) opens as version 2 with its rows intact and the new
