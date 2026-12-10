@@ -61,6 +61,7 @@
     "Grok": "product name",
     "MiMo": "product name",
     "Muse Code": "product name",
+    "MuseBot": "product name",
     "Command Code": "product name",
     "MCP": "acronym",
     "MCP {{value0}}": "acronym",
@@ -470,6 +471,9 @@
     "ja": {
       "OK": "standard confirmation button label in Japanese UI",
       "Web": "established loanword in Japanese UI"
+    },
+    "ko": {
+      ") · 기기 ID:": "already Korean: the source text is Korean, and ID is the standard Korean UI term for a device id"
     },
     "pt-BR": {
       "link": "established web loanword in Brazilian Portuguese UI",

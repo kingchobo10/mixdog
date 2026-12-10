@@ -442,7 +442,7 @@ pub async fn run_exec(opts: ExecOptions, host: Host<'_>, mut signal: Signal) -> 
     // answer, nothing is written to disk, no lock is taken. No deviceId
     // yet (no Muse login on this device) -> skip, never invent one.
     if opts.route_profile.is_some() {
-        match manifest::exec_route_manifest(opts, &route, &host.agents_dir) {
+        match manifest::exec_route_manifest(&opts, &route, &host.agents_dir) {
             Ok(json) => sink.err(&format!("mixdog-manifest: {json}\n")),
             Err(manifest::ManifestSkip::NoDeviceId) => {
                 sink.err("mixdog: musebot manifest skipped: no deviceId in ~/.musebot/settings.json (login first)\n");
