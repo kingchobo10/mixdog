@@ -276,7 +276,8 @@ impl Drop for Shared {
 }
 
 /// Brings a `user_version` 2 file to 3 in one transaction (MuseBot v2.1
-/// tables, STATE_V3_DELTA, then the bundle 1-4 tables, MUSEBOT_BUNDLE_DDL).
+/// tables, STATE_V3_DELTA, then the bundle 1-4 tables, MUSEBOT_BUNDLE_DDL,
+/// then the v20 decomposition tables, MUSEBOT_DECOMPOSE_DDL).
 /// Any other file is left to `open_schema`'s checks.
 /// Mirrors upgrade_v1 exactly: same transaction shape, same guard.
 #[allow(clippy::disallowed_methods, reason = "part of `CoreState::open`, which opens the SQLite file itself on the same boot call")]
@@ -291,6 +292,7 @@ pub(crate) fn upgrade_v2(path: &Path) -> Result<(), DbError> {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(crate::schema::sql::STATE_V3_DELTA)?;
         tx.execute_batch(crate::schema::sql::MUSEBOT_BUNDLE_DDL)?;
+        tx.execute_batch(crate::schema::sql::MUSEBOT_DECOMPOSE_DDL)?;
         tx.commit()?;
     }
     Ok(())
@@ -546,6 +548,10 @@ impl CoreState {
         // so without this ensure the IPC model-select/undo/bridge paths
         // would fail on a long-used database.
         conn.execute_batch(crate::schema::sql::MUSEBOT_BUNDLE_DDL)?;
+        // Same for the v20 decomposition tables (Track C): a version 3
+        // file predates them too, and the goal/track/piece/command paths
+        // would fail without this ensure.
+        conn.execute_batch(crate::schema::sql::MUSEBOT_DECOMPOSE_DDL)?;
         if scan_rows {
             // Every page is read once now: a file cut short or damaged below the header would open and then fail table by table.
             let verdict: String = conn.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
