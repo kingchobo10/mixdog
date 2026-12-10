@@ -1,0 +1,31 @@
+[Unit]
+Description=Headless Muse approval daemon (muse-approvald)
+# User unit for the `muse` account (v4 §1.2, v5 §4.3, v6 §4.1).
+# NEVER install under the root system manager: %h must expand to
+# /home/muse/.muse, not /root/.muse. Install path:
+#   /home/muse/.config/systemd/user/muse-approvald.service
+# (or the system-wide user unit /etc/systemd/user/muse-approvald.service).
+# Enable/start ONLY with the muse_user_systemctl helper (muse account,
+# linger, XDG_RUNTIME_DIR, DBUS bus/private branch — v7 §1.1).
+# Service name in the v3 design was muse-approvald.service; the v5/v6
+# preflight refers to the same unit as muse.service in prose — this file
+# is the canonical unit. S-1a #6 checks LoadState=loaded and
+# UnitFileState=enabled for this unit name.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.musebot/approvald/__main__.py
+# MUSE_HOME defaults to %h/.muse (v5 §4.2); override via
+# ~/.config/muse/muse.env or `systemctl --user set-environment`.
+Environment=MUSE_HOME=%h/.muse
+Restart=on-failure
+RestartSec=2
+# The daemon refuses to serve without an active policy and a valid audit
+# chain; a failed start is a BLOCKED_P4 preflight failure, never a stub.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
