@@ -37,7 +37,7 @@ pub fn session_id_key(id: &str) -> Vec<u8> {
 }
 
 /// `state/core.sqlite`, run once on an empty file (as `INDEX_DDL`).
-pub const STATE_DDL: &str = concat!(include_str!("sql/state_v1.sql"), include_str!("sql/state_v2_delta.sql"), include_str!("sql/state_v3_delta.sql"));
+pub const STATE_DDL: &str = concat!(include_str!("sql/state_v1.sql"), include_str!("sql/state_v2_delta.sql"), include_str!("sql/state_v3_delta.sql"), include_str!("sql/musebot_bundle.sql"));
 /// The v2 delta over `state_v1.sql`, run on an existing version 1 file.
 pub const STATE_V2_DELTA: &str = include_str!("sql/state_v2_delta.sql");
 /// The v3 delta over a version 2 file: the MuseBot v2.1 tables
@@ -46,6 +46,13 @@ pub const STATE_V2_DELTA: &str = include_str!("sql/state_v2_delta.sql");
 /// (state.rs) on an existing version 2 file, and included in STATE_DDL
 /// for a fresh file.
 pub const STATE_V3_DELTA: &str = include_str!("sql/state_v3_delta.sql");
+/// The MuseBot bundle 1-4 tables (idempotency, undo tokens, per-bot /
+/// per-child-session / per-task model selection, bridge commands/results/
+/// tool data/nonces). New tables only, all `CREATE TABLE IF NOT EXISTS`.
+/// Included in STATE_DDL for a fresh file, run by upgrade_v2 after the
+/// v3 delta, and ensured at open for files already at version 3
+/// (state.rs `open_with`). Never touches `user_version`.
+pub const MUSEBOT_BUNDLE_DDL: &str = include_str!("sql/musebot_bundle.sql");
 pub const STATE_APPLICATION_ID: i32 = 0x4D58_5354;
 pub const STATE_USER_VERSION: i32 = 3;
 

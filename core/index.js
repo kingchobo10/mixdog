@@ -75,6 +75,8 @@ export const MENU_ITEM_IDS_7 = MENU_ITEMS_7.map((m) => m.id);
 export * from "./muse-login.js";
 export * from "./capability-manifest.js";
 export * from "./remote-command.js";
+export * from "./muse-bridge.js";
+export * from "./musebot/undo.js";
 export * from "./orchestrator.js";
 export * from "./needs-you.js";
 export * from "./templates.js";

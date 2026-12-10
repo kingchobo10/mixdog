@@ -145,6 +145,9 @@ export function releaseLock(lock) {
       if (lock.closed) lock.released = true;
       return;
     }
+    // B-3 fix: a non-ENOENT stat error (e.g. EACCES) used to re-throw
+    // without closing the handle's fd, leaking it. Close first, then throw.
+    closeOwnFd();
     throw err;
   }
   const hasStored = lock.dev !== undefined && lock.ino !== undefined;
@@ -202,12 +205,15 @@ export function isLocked(dataDir = defaultDataDir()) {
 }
 
 // Run fn while holding the lock. The lock is always released, even on throw.
-// Async functions are NOT protected here: a thenable result means fn keeps
-// running after this returns, so the lock would be released while the work
-// is still running (concerns fix 2026-12-10, MAJOR). Use withLockAsync.
-// An `async function` is rejected BEFORE it is called, so it never starts
-// executing unprotected (DeepSeek review round 2); a plain function that
-// returns a promise is caught by the thenable check below.
+// Async functions are rejected BEFORE they are called, so they never start
+// executing unprotected (DeepSeek review round 2); use withLockAsync for
+// explicit async work.
+// B-2 fix: a sync function that returns a thenable used to throw AFTER fn()
+// already started executing, while the lock was released in `finally` — the
+// async work kept running unprotected. Now the lock is held until the
+// thenable resolves or rejects and the promise is returned, so the work
+// stays protected.
+// Sync functions returning plain values are unaffected (still synchronous).
 function isAsyncFunction(fn) {
   return typeof fn === "function" && fn.constructor && fn.constructor.name === "AsyncFunction";
 }
@@ -217,15 +223,21 @@ export function withLock(dataDir, fn) {
     throw new TypeError("withLock does not support async functions; use withLockAsync");
   }
   const lock = acquireLock(dataDir);
+  let result;
   try {
-    const result = fn();
-    if (result && typeof result.then === "function") {
-      throw new TypeError("withLock does not support async functions; use withLockAsync");
-    }
-    return result;
-  } finally {
+    result = fn();
+  } catch (err) {
     releaseLock(lock);
+    throw err;
   }
+  if (result && typeof result.then === "function") {
+    return result.then(
+      (value) => { releaseLock(lock); return value; },
+      (err) => { releaseLock(lock); throw err; },
+    );
+  }
+  releaseLock(lock);
+  return result;
 }
 
 // Async version of withLock: the lock is held until the promise finishes.

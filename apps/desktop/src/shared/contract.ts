@@ -7,6 +7,7 @@ import type { RendererCacheName } from './renderer-cache';
 import type { ProjectRecoveryRequest, ProjectRecoveryResponse } from './project-recovery';
 import type { FileLaunchConfirmation, LocalLinkOpened } from './local-files';
 import type { DesktopFeedbackInput, DesktopFeedbackReceipt } from './contract-feedback';
+import type { MuseBotBridgeApi } from './contract-ipc';
 import type {
   DesktopComputerInputAccess,
   DesktopComputerPermissionPane,
@@ -248,6 +249,9 @@ export interface DesktopApi {
   /** The daemon connection this Electron window drives; absent on remote
    *  surfaces (phone, browser, another PC's window). */
   readonly connection?: DesktopConnectionIdentity;
+  /** MuseBot IPC bridge (bundle 1-4): the 9 musebot channels + counts-changed.
+   *  Host-provided; absent on remote surfaces and in the web shell. */
+  readonly musebot?: MuseBotBridgeApi;
   /** The host accepts per-route Auto reasoning: `autoEffort` in model
    *  selections and `+noauto` automation model refs. Absent on an older
    *  remote host, which rejects both. */

@@ -98,6 +98,19 @@ pub struct ProjectRow {
     pub name: Option<String>,
 }
 
+/// A `musebot_task_model_selection` row (bundle 1-4): the per-task model
+/// the user picked in the MuseBot UI. Row absent means revision 0 — no
+/// per-task selection, the caller uses the route default.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskModelSelection {
+    pub task_id: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub revision: i64,
+    pub selected_by: String,
+    pub updated_at: String,
+}
+
 /// The transaction a domain owner writes in: typed writes of its domain rows and of its
 /// op (`put_op`), all committed together. The store owns every statement.
 pub struct StateTx<'a> {
@@ -105,6 +118,22 @@ pub struct StateTx<'a> {
 }
 
 impl StateTx<'_> {
+    /// Refreshes a task's runtime model from its stored per-task selection
+    /// (bundle 1-4): reads `musebot_task_model_selection` for `task_id`
+    /// and returns the row, or `None` when the task has no selection (the
+    /// caller then uses the route default). The caller applies the
+    /// returned provider/model to the exec route — validate it with
+    /// `validate_explicit_route` first; a stored row is data, not proof
+    /// the provider/model still exists. This method only reads; it never
+    /// writes a selection (writes go through the IPC CAS path).
+    pub fn refresh_task_model_selection(&self, task_id: &str) -> Result<Option<TaskModelSelection>, DbError> {
+        Ok(self
+            .tx
+            .prepare_cached(&format!("{TASK_MODEL_SELECTION_SELECT} WHERE task_id = ?1"))?
+            .query_row([task_id], task_model_selection_row)
+            .optional()?)
+    }
+
     pub fn put_project(&self, row: &ProjectRow) -> Result<(), DbError> {
         self.tx
             .prepare_cached(
@@ -247,7 +276,8 @@ impl Drop for Shared {
 }
 
 /// Brings a `user_version` 2 file to 3 in one transaction (MuseBot v2.1
-/// tables, STATE_V3_DELTA). Any other file is left to `open_schema`'s checks.
+/// tables, STATE_V3_DELTA, then the bundle 1-4 tables, MUSEBOT_BUNDLE_DDL).
+/// Any other file is left to `open_schema`'s checks.
 /// Mirrors upgrade_v1 exactly: same transaction shape, same guard.
 #[allow(clippy::disallowed_methods, reason = "part of `CoreState::open`, which opens the SQLite file itself on the same boot call")]
 pub(crate) fn upgrade_v2(path: &Path) -> Result<(), DbError> {
@@ -260,6 +290,7 @@ pub(crate) fn upgrade_v2(path: &Path) -> Result<(), DbError> {
     if app == STATE_APPLICATION_ID && version == 2 {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(crate::schema::sql::STATE_V3_DELTA)?;
+        tx.execute_batch(crate::schema::sql::MUSEBOT_BUNDLE_DDL)?;
         tx.commit()?;
     }
     Ok(())
@@ -450,6 +481,20 @@ fn project_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectRow> {
     Ok(ProjectRow { name: r.get(5)?, path: r.get(0)?, alias: r.get(1)?, hidden: r.get(2)?, hidden_rank: r.get(3)?, last_used_at: r.get(4)? })
 }
 
+fn task_model_selection_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TaskModelSelection> {
+    Ok(TaskModelSelection {
+        task_id: r.get(0)?,
+        provider_id: r.get(1)?,
+        model_id: r.get(2)?,
+        revision: r.get(3)?,
+        selected_by: r.get(4)?,
+        updated_at: r.get(5)?,
+    })
+}
+
+const TASK_MODEL_SELECTION_SELECT: &str =
+    "SELECT task_id, provider_id, model_id, revision, selected_by, updated_at FROM musebot_task_model_selection";
+
 /// Cloneable handle on `state/core.sqlite`; dropping the last handle stops and joins the writer thread.
 #[derive(Clone)]
 pub struct CoreState {
@@ -495,6 +540,12 @@ impl CoreState {
         upgrade_v1(path)?;
         upgrade_v2(path)?;
         let mut conn = open_schema(path, STATE_DDL, STATE_APPLICATION_ID, STATE_USER_VERSION)?;
+        // Bundle 1-4 tables for files already at version 3: CREATE TABLE
+        // IF NOT EXISTS only, so this is a no-op once they exist. A file
+        // at version 3 predates the bundle tables (they arrived after v3),
+        // so without this ensure the IPC model-select/undo/bridge paths
+        // would fail on a long-used database.
+        conn.execute_batch(crate::schema::sql::MUSEBOT_BUNDLE_DDL)?;
         if scan_rows {
             // Every page is read once now: a file cut short or damaged below the header would open and then fail table by table.
             let verdict: String = conn.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
@@ -605,6 +656,19 @@ impl CoreState {
     pub async fn project(&self, path: &str) -> Result<Option<ProjectRow>, DbError> {
         let path = path.to_owned();
         self.read(move |c| Ok(c.prepare_cached(&format!("{PROJECT_SELECT} WHERE path = ?1"))?.query_row([&path], project_row).optional()?)).await
+    }
+
+    /// The stored per-task model selection for `task_id` (bundle 1-4),
+    /// or `None` when the task has none. Same contract as
+    /// `StateTx::refresh_task_model_selection`, on the read lane.
+    pub async fn task_model_selection(&self, task_id: &str) -> Result<Option<TaskModelSelection>, DbError> {
+        let task_id = task_id.to_owned();
+        self.read(move |c| {
+            Ok(c.prepare_cached(&format!("{TASK_MODEL_SELECTION_SELECT} WHERE task_id = ?1"))?
+                .query_row([&task_id], task_model_selection_row)
+                .optional()?)
+        })
+        .await
     }
 
     /// Every project preference row, by path.

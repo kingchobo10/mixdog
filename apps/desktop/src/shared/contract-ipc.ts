@@ -318,3 +318,46 @@ export const DESKTOP_IPC = {
   githubStarStatus: 'mixdog:github-star-status',
   starGithub: 'mixdog:star-github',
 } as const;
+
+/** MuseBot IPC (bundle 1-4). Channels are `musebot:*` strings; the event
+ *  is main -> renderer. Preload exposes them as `mixdogDesktopHost.musebot`
+ *  (the app's existing host object — there is no `window.mixdog` in this
+ *  codebase; round-7 design text saying `window.mixdog.musebot` is
+ *  corrected here to the app convention). */
+export const MUSEBOT_IPC = {
+  getSnapshot: 'musebot:get-snapshot',
+  needsYouDecide: 'musebot:needs-you-decide',
+  undo: 'musebot:undo',
+  botCreate: 'musebot:bot-create',
+  botList: 'musebot:bot-list',
+  modelSelectThisTask: 'musebot:model-select-this-task',
+  readCounts: 'musebot:read-counts',
+  uiOpen: 'musebot:ui-open',
+  uiFocus: 'musebot:ui-focus',
+  bridgeStatus: 'musebot:bridge-status',
+  identity: 'musebot:identity',
+  countsChanged: 'musebot:counts-changed',
+} as const;
+
+/** MuseBot error envelope: every handler returns this, never a bare throw. */
+export type MuseBotIpcResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { code: string; message: string; details?: unknown } };
+
+/** What `mixdogDesktopHost.musebot` (and the composed `window.mixdogDesktop.musebot`) exposes. */
+export interface MuseBotBridgeApi {
+  getSnapshot(): Promise<unknown>;
+  botList(): Promise<unknown[]>;
+  botCreate(body: { goal: string; template?: string | null; client_request_id?: string }): Promise<{ bot: unknown; undoToken: string }>;
+  needsYouDecide(body: { kind: string; itemId: string; choice: string | boolean; client_request_id?: string }): Promise<unknown>;
+  undo(body: { token: string; client_request_id?: string }): Promise<unknown>;
+  modelSelectThisTask(body: { taskId: string; providerId: string; modelId: string; expectedRevision?: number; client_request_id?: string }): Promise<unknown>;
+  readCounts(): Promise<unknown>;
+  uiOpen(body: { view: string }): Promise<unknown>;
+  uiFocus(body: { view: string }): Promise<unknown>;
+  bridgeStatus(): Promise<unknown>;
+  identity(): Promise<{ deviceId: string }>;
+  onCountsChanged(listener: (counts: unknown) => void): () => void;
+  onUiOpen(listener: (payload: { view: string }) => void): () => void;
+  onUiFocus(listener: (payload: { view: string }) => void): () => void;
+}

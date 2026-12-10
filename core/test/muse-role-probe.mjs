@@ -591,7 +591,7 @@ run("MR-C2", "뮤즈 통제: 저장소는 SQLite, Postgres 없음", () => {
   assert(assertNoPostgres({ storage: "sqlite" }) === true, "sqlite ok");
   assertThrows(() => assertNoPostgres({ storage: "postgres" }), "PostgreSQL");
   assertThrows(() => assertNoCredentialInConfig({ api_key: "x" }), "must not contain credentials");
-  assert(musebotDbPath("/tmp/x").endsWith("mixdog.sqlite"), "same SQLite DB as Mixdog");
+  assert(musebotDbPath("/tmp/x").endsWith("state/core.sqlite"), "same SQLite DB as Mixdog (state/core.sqlite, B-1)");
   const mem = memoryAddCall({ botId: "b1", text: "hello" });
   assert(mem.scope === "bot-private", "memory is bot-private");
   const rec = recallCall({ botId: "b1", query: "hello" });

@@ -15,6 +15,7 @@ import type { ServerPortsPanel as ServerPortsPanelComponent } from '../ServerPor
 import { deferredModule, useDeferredModule } from '../deferred-module';
 import {
   agentRoomPanelModule,
+  musebotPanelModule,
   routinesPaneModule,
   serverPortsPanelModule,
   sessionDiffPaneModule,
@@ -46,6 +47,7 @@ import type { useSideViewReordering } from '../app-shell-side-views';
 import type { useEditorNavigation } from '../use-editor-navigation';
 import type { createSideFileGuard } from '../side-file-guard';
 import { WorkbenchProblemsPane } from '../WorkbenchProblems';
+import { MUSEBOT_AVATAR_SOURCES } from '../musebot/musebot-avatar-assets';
 import type { EditorSaveHandle } from '../use-pane-tab-close';
 import { cleanDiffTarget, sessionChangesCwd, sessionOwnsWorkspace } from './workspace-targets';
 import { useSessionLane } from '../session-lane-store';
@@ -100,6 +102,15 @@ function AgentRoomPanel(props: React.ComponentProps<typeof AgentRoomPanelCompone
 function ServerPortsPanel(props: React.ComponentProps<typeof ServerPortsPanelComponent>) {
   const module = useDeferredModule(serverPortsPanelModule, { bootSurface: props.active ? 'server-ports' : undefined });
   return module ? <module.ServerPortsPanel {...props} /> : <DesktopLoadingSurface label={t('Loading view…')} />;
+}
+
+function MuseBotPanel() {
+  const module = useDeferredModule(musebotPanelModule, { bootSurface: 'musebot' });
+  return module ? (
+    <module.MuseBotPanel avatarSources={MUSEBOT_AVATAR_SOURCES} />
+  ) : (
+    <DesktopLoadingSurface label={t('Loading view…')} />
+  );
 }
 
 export interface UseAppWorkbenchViewsOptions {
@@ -388,6 +399,13 @@ export function useAppWorkbenchViews({
       return (
         <SessionSidebar {...sessionSidebarProps} panelActive panelTitle={sideViewDescriptors.get(id)?.label}>
           <ServerPortsPanel active={active} />
+        </SessionSidebar>
+      );
+    }
+    if (id === 'musebot') {
+      return (
+        <SessionSidebar {...sessionSidebarProps} panelActive panelTitle={sideViewDescriptors.get(id)?.label}>
+          <MuseBotPanel />
         </SessionSidebar>
       );
     }

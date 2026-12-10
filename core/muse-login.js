@@ -55,7 +55,7 @@ const SHA256_K = [
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-function sha256Hex(message) {
+function sha256Bytes(message) {
   const bytes = new TextEncoder().encode(message);
   const bitLen = bytes.length * 8;
   const paddedLen = ((bytes.length + 9 + 63) >> 6) << 6;
@@ -118,9 +118,38 @@ function sha256Hex(message) {
     h6 = (h6 + g) | 0;
     h7 = (h7 + h) | 0;
   }
-  return [h0, h1, h2, h3, h4, h5, h6, h7]
-    .map((word) => (word >>> 0).toString(16).padStart(8, "0"))
+  const out = new Uint8Array(32);
+  const words = [h0, h1, h2, h3, h4, h5, h6, h7];
+  words.forEach((word, i) => {
+    out[i * 4] = (word >>> 24) & 0xff;
+    out[i * 4 + 1] = (word >>> 16) & 0xff;
+    out[i * 4 + 2] = (word >>> 8) & 0xff;
+    out[i * 4 + 3] = word & 0xff;
+  });
+  return out;
+}
+
+function sha256Hex(message) {
+  return [...sha256Bytes(message)]
+    .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+// Base64url without padding (RFC 4648 §5), pure JS — no Buffer/btoa,
+// so it works in the renderer too. Used for the PKCE code challenge.
+function base64UrlEncode(bytes) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += alphabet[b0 >> 2];
+    out += alphabet[((b0 & 0x03) << 4) | (b1 >> 4)];
+    if (i + 1 < bytes.length) out += alphabet[((b1 & 0x0f) << 2) | (b2 >> 6)];
+    if (i + 2 < bytes.length) out += alphabet[b2 & 0x3f];
+  }
+  return out;
 }
 
 export function createDeviceId() {
@@ -151,10 +180,14 @@ export function deviceFingerprint({ deviceId, deviceName, platform }) {
 
 // Login window state machine. Exactly one window.
 // idle -> showing -> authenticating -> logged-in | failed -> idle
+// (batch A, v2.2): logged-in -> idle is logoutLoginWindow only;
+// resetLoginWindow stays failed -> idle only. attemptEpoch bumps on
+// every beginAuthentication, so an in-flight OAuth callback from an
+// older attempt is stale and discarded by validateLoginCallback.
 export const LOGIN_STATES = ["idle", "showing", "authenticating", "logged-in", "failed"];
 
 export function createLoginWindow() {
-  return { state: "idle", shownAt: null, failedReason: null };
+  return { state: "idle", shownAt: null, failedReason: null, attemptEpoch: 0 };
 }
 
 export function showLoginWindow(window) {
@@ -168,7 +201,53 @@ export function beginAuthentication(window) {
   if (!window || window.state !== "showing") {
     throw new Error("authentication can only begin from a shown login window");
   }
-  return { ...window, state: "authenticating" };
+  return { ...window, state: "authenticating", attemptEpoch: (window.attemptEpoch ?? 0) + 1 };
+}
+
+// One OAuth login attempt: epoch + state + nonce + PKCE (S256).
+// The main process opens a single BrowserWindow with the authorization
+// URL built from these values; the renderer never sees a raw token.
+// codeVerifier is kept by the main process only and sent with the code
+// exchange; the challenge is what travels in the URL.
+export function createLoginAttempt({ epoch, origin }) {
+  if (!Number.isInteger(epoch) || epoch < 1) throw new Error("epoch must be a positive integer");
+  if (typeof origin !== "string" || origin.trim() === "") {
+    throw new Error("origin is required (non-empty string)");
+  }
+  const randomToken = () => {
+    const bytes = new Uint8Array(32);
+    const webCrypto = typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
+    if (webCrypto && typeof webCrypto.getRandomValues === "function") {
+      webCrypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < 32; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return base64UrlEncode(bytes);
+  };
+  const codeVerifier = randomToken();
+  return {
+    epoch,
+    origin,
+    state: randomToken(),
+    nonce: randomToken(),
+    codeVerifier,
+    codeChallenge: base64UrlEncode(sha256Bytes(codeVerifier)),
+    codeChallengeMethod: "S256",
+    createdAt: new Date().toISOString(),
+  };
+}
+
+// Callback validation (batch A): a callback is accepted only if it
+// matches the attempt's epoch (stale callbacks from an older attempt,
+// e.g. after retry/logout, are discarded), state, and origin, and it
+// carries a code. Anything else throws — the window state is unchanged.
+export function validateLoginCallback(attempt, { epoch, code, state, origin }) {
+  if (!attempt || typeof attempt !== "object") throw new Error("a login attempt is required");
+  if (epoch !== attempt.epoch) throw new Error("stale login callback (epoch mismatch)");
+  if (!code) throw new Error("login callback is missing a code");
+  if (state !== attempt.state) throw new Error("login callback state mismatch");
+  if (origin !== attempt.origin) throw new Error("login callback origin mismatch");
+  return { code };
 }
 
 export function createLoginSession({ accountId, deviceId, deviceName, platform }) {
@@ -190,8 +269,16 @@ export function createLoginSession({ accountId, deviceId, deviceName, platform }
   };
 }
 
-// Transitions (defect fix 2026-12-10): markLoggedIn (authenticating -> logged-in),
-// markLoginFailed (showing|authenticating -> failed), resetLoginWindow (failed -> idle).
+// Transitions (defect fix 2026-12-10; batch A 2026-12-11): markLoggedIn
+// (authenticating -> logged-in), markLoginFailed (showing|authenticating
+// -> failed), resetLoginWindow (failed -> idle ONLY), logoutLoginWindow
+// (logged-in -> idle ONLY). reset and logout are separate owners: a
+// logged-in window must never be reset, and a failed window must never
+// be logged out. Logout bumps the epoch so any in-flight OAuth callback
+// from the ended session is stale; the secret/manifest/session cleanup
+// itself is the main process's job (muse-login-auth.ts), which calls
+// this after its cleanup commits. Cleanup is idempotent: calling logout
+// on an already-idle window throws, so the caller cannot double-clean.
 export function markLoginFailed(window, reason) {
   if (!window) throw new Error("login window is required");
   if (!reason) throw new Error("a failure reason is required");
@@ -217,6 +304,51 @@ export function resetLoginWindow(window) {
     throw new Error(`cannot reset login window from state: ${window.state}`);
   }
   return { ...window, state: "idle", failedReason: null, shownAt: null };
+}
+
+export function logoutLoginWindow(window) {
+  if (!window) throw new Error("login window is required");
+  if (window.state !== "logged-in") {
+    throw new Error(`cannot log out from state: ${window.state}`);
+  }
+  return {
+    ...window,
+    state: "idle",
+    failedReason: null,
+    shownAt: null,
+    attemptEpoch: (window.attemptEpoch ?? 0) + 1,
+  };
+}
+
+// Ordered commit with rollback (batch A): steps run in order
+// (secret -> manifest -> session durable -> push). If any step's do()
+// throws, every completed step's undo() runs in reverse order and the
+// original error is rethrown — no partial commit is ever left behind.
+// Each step is { name, do, undo }; undo is optional (a step with no
+// undo simply has nothing to roll back). Synchronous by design: the
+// secret slot, manifest write, and session save it orchestrates are
+// synchronous stores; the renderer push is the caller's job after this
+// returns true.
+export function commitLoginSteps(steps) {
+  const done = [];
+  try {
+    for (const step of steps || []) {
+      if (!step || typeof step.do !== "function") throw new Error("each commit step needs a do() function");
+      step.do();
+      done.push(step);
+    }
+    return true;
+  } catch (error) {
+    for (const step of done.reverse()) {
+      try {
+        if (typeof step.undo === "function") step.undo();
+      } catch {
+        // Rollback is best-effort: the original error is what the
+        // caller must see. A failed undo is logged by the caller.
+      }
+    }
+    throw error;
+  }
 }
 
 export function markMixdogMerged(session, manifest) {

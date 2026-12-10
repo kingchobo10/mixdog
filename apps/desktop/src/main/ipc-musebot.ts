@@ -1,36 +1,26 @@
-// MuseBot IPC family (patch 02-4). New file only.
-// Channels: musebot:bot-list, musebot:bot-create, musebot:needs-you-list,
-// musebot:needs-you-decide, musebot:schedule-list, musebot:schedule-create,
-// musebot:template-list, musebot:model-select-this-task, musebot:queue-log.
-// All handlers are sender-guarded. Manifest is NOT sent via new IPC.
+// MuseBot IPC family (patch 02-4, superseded by bundle 1-4).
+//
+// DEPRECATED shim: the real registration now lives in
+// ./musebot/ipc.ts (registerMuseBotIpc — sender-guarded handlers,
+// registered once at app start). This file keeps getOrCreateMusebotDeviceId
+// (the persistent device id in ~/.musebot/settings.json) and re-exports
+// the registration for old import paths. Do not add new channels here.
+
+export { registerMuseBotIpc, isMuseBotIpcRegistered } from './musebot/ipc';
+export type { MuseBotIpcOptions } from './musebot/ipc';
+
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export function registerMuseBotIpc() {
-  return [
-    'musebot:bot-list',
-    'musebot:bot-create',
-    'musebot:needs-you-list',
-    'musebot:needs-you-decide',
-    'musebot:schedule-list',
-    'musebot:schedule-create',
-    'musebot:template-list',
-    'musebot:model-select-this-task',
-    'musebot:queue-log',
-  ];
-}
-
 /**
  * MuseBot device id (Fix D, Q5): the persistent id in
- * ~/.musebot/settings.json, created once and reused forever. This is
- * the MAIN-process side: the renderer has no API that serves this id,
- * so the renderer settings panel uses a session id until a bridge call
- * for this function is added in the desktop bridge/contract (recorded
- * in MERGE-STATUS.md, not invented here). The settings file holds only
- * {version, enabled, deviceId} — never a token. Written with mode
- * 0600.
+ * ~/.musebot/settings.json, created once and reused forever. The
+ * renderer reads it through the `musebot:identity` channel
+ * (MUSEBOT_IPC.identity) — the old session randomUUID is gone.
+ * The settings file holds only {version, enabled, deviceId} — never a
+ * token. Written with mode 0600.
  */
 export function getOrCreateMusebotDeviceId(): string {
   const dir = join(homedir(), '.musebot');

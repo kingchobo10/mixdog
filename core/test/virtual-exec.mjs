@@ -166,7 +166,7 @@ run("G2b", "OFF를 기본으로 두는 코드 없음 (core 전수 스캔)", () =
   const files = ["index.js", "muse-login.js", "capability-manifest.js", "remote-command.js",
     "orchestrator.js", "needs-you.js", "templates.js", "scheduler.js", "storage.js",
     "single-writer-lock.js", "route-priority.js", "musebot-settings.js",
-    "token-guard.js", "plugin-preservation.js", "monitor.js"];
+    "token-guard.js", "plugin-preservation.js", "monitor.js", "status-vocabulary.js"];
   for (const f of files) {
     const src = readFileSync(join(CORE_DIR, f), "utf8");
     assert(!/enabled:\s*false/.test(src), `${f} contains "enabled: false"`);
@@ -193,11 +193,11 @@ run("G3", "ON 상태에서도 기존 메뉴·명령·저장 경로 무변경", (
     "no menu removes or replaces an existing one");
   // Storage path unchanged: same SQLite db Mixdog already uses.
   const p = musebotDbPath("/tmp/fake-home/data");
-  assert(p === "/tmp/fake-home/data/mixdog.sqlite", `db path=${p}`);
+  assert(p === "/tmp/fake-home/data/state/core.sqlite", `db path=${p}`);
   // Patch docs must state addition-only.
   const menuPatch = readFileSync(join(STAGING, "patches", "02-menu-7.patch.md"), "utf8");
   assert(menuPatch.includes("추가만"), "menu patch must state addition-only");
-  return "7 menus, addition-only; storage path = existing mixdog.sqlite";
+  return "7 menus, addition-only; storage path = existing state/core.sqlite";
 });
 
 // ---------------------------------------------------------------- L1–L5 로그인
@@ -1085,11 +1085,11 @@ run("PL2", "스테이징 core 전수 스캔 — 플러그인 로더·레지스�
   const coreFiles = ["index.js", "muse-login.js", "capability-manifest.js", "remote-command.js",
     "orchestrator.js", "needs-you.js", "templates.js", "scheduler.js", "storage.js",
     "single-writer-lock.js", "route-priority.js", "musebot-settings.js",
-    "token-guard.js", "plugin-preservation.js", "monitor.js"];
+    "token-guard.js", "plugin-preservation.js", "monitor.js", "status-vocabulary.js"];
   const sources = {};
   for (const f of coreFiles) sources[f] = readFileSync(join(CORE_DIR, f), "utf8");
   assert(assertPluginSystemUntouched(sources) === true, "no forbidden plugin pattern in core");
-  assert(CORE_FILE_LIST.length === 15, "core file list has 15 files");
+  assert(CORE_FILE_LIST.length === 16, "core file list has 16 files");
   assert(FORBIDDEN_PLUGIN_REGEXES.length >= 8, "regex bypass patterns present");
   // 반례: 금지 패턴이 실제로 있으면 FAIL을 던져야 한다.
   const directSources = { ...sources, "index.js": "registerPlugin(x);" };
@@ -1099,7 +1099,7 @@ run("PL2", "스테이징 core 전수 스캔 — 플러그인 로더·레지스�
   assertThrows(() => assertPluginSystemUntouched(concatSources), "touches the plugin system");
   // 반례 3 (#9): core 파일을 일부만 넘기면 FAIL이다 — 호출자 위임 구멍 차단.
   assertThrows(() => assertPluginSystemUntouched({ "token-guard.js": sources["token-guard.js"] }), "missing");
-  return "0 forbidden patterns across 15 core files; concat bypass and partial-file counter-examples throw";
+  return "0 forbidden patterns across 16 core files; concat bypass and partial-file counter-examples throw";
 });
 
 run("PL3", "플러그인 추가 검증은 PC-ONLY — 확인 전에는 '동작한다'고 보고 금지", () => {
