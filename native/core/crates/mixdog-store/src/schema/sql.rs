@@ -37,7 +37,7 @@ pub fn session_id_key(id: &str) -> Vec<u8> {
 }
 
 /// `state/core.sqlite`, run once on an empty file (as `INDEX_DDL`).
-pub const STATE_DDL: &str = concat!(include_str!("sql/state_v1.sql"), include_str!("sql/state_v2_delta.sql"), include_str!("sql/state_v3_delta.sql"), include_str!("sql/musebot_bundle.sql"));
+pub const STATE_DDL: &str = concat!(include_str!("sql/state_v1.sql"), include_str!("sql/state_v2_delta.sql"), include_str!("sql/state_v3_delta.sql"), include_str!("sql/musebot_bundle.sql"), include_str!("sql/musebot_decompose.sql"));
 /// The v2 delta over `state_v1.sql`, run on an existing version 1 file.
 pub const STATE_V2_DELTA: &str = include_str!("sql/state_v2_delta.sql");
 /// The v3 delta over a version 2 file: the MuseBot v2.1 tables
@@ -53,6 +53,17 @@ pub const STATE_V3_DELTA: &str = include_str!("sql/state_v3_delta.sql");
 /// v3 delta, and ensured at open for files already at version 3
 /// (state.rs `open_with`). Never touches `user_version`.
 pub const MUSEBOT_BUNDLE_DDL: &str = include_str!("sql/musebot_bundle.sql");
+/// The MuseBot v20 decomposition tables (goals, goal_plans, tracks,
+/// pieces, child_sessions, commands, needs_you_decisions) + the command
+/// transition-guard trigger + the one-open-decision-per-command partial
+/// unique index. New tables only, all `CREATE ... IF NOT EXISTS`.
+/// Included in STATE_DDL for a fresh file, run by upgrade_v2 after the
+/// bundle DDL, and ensured at open for files already at version 3
+/// (state.rs `open_with`). Never touches `user_version`. The JS side
+/// (core/decompose.js DECOMPOSE_SQLITE_DDL) carries the same statements;
+/// the decompose probe executes both texts and asserts identical
+/// sqlite_master object sets.
+pub const MUSEBOT_DECOMPOSE_DDL: &str = include_str!("sql/musebot_decompose.sql");
 pub const STATE_APPLICATION_ID: i32 = 0x4D58_5354;
 pub const STATE_USER_VERSION: i32 = 3;
 
