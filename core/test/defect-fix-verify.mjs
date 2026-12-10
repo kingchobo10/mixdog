@@ -186,11 +186,16 @@ check("V-21", "readEnabled: only explicit false is OFF", () => {
 });
 
 // V-22
-check("V-22", "readEnabled/isEnabled: non-false values are ON", () => {
-  const onValues = [true, undefined, null, 0, 1, "yes", "false", "", {}, []];
+check("V-22", "readEnabled/isEnabled: OFF is false/0/'false'; other non-false values are ON (B-13)", () => {
+  const onValues = [true, undefined, null, 1, "yes", "", {}, []];
   for (const value of onValues) {
     eq(readEnabled({ enabled: value }), true);
     eq(isEnabled({ enabled: value }), true);
+  }
+  const offValues = [false, 0, "false", "FALSE", " false "];
+  for (const value of offValues) {
+    eq(readEnabled({ enabled: value }), false);
+    eq(isEnabled({ enabled: value }), false);
   }
 });
 

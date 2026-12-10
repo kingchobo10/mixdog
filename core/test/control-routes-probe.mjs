@@ -395,7 +395,8 @@ check("R4-49", "Needs You: 4종 생성→결정→실행 반영 (open 0개)", ()
   ib = N.markReportRead(ib, "r1");
   eq(N.openItems(ib, "decisions").length, 0);
   eq(N.openItems(ib, "pr-review-merge").length, 0);
-  eq(ib["pr-review-merge"][0].status, "merged");
+  eq(ib["pr-review-merge"][0].status, "resolved");
+  eq(ib["pr-review-merge"][0].resolution, "merge");
   eq(N.isEmpty(ib), true);
   eq(N.emptyMessage(ib), "지금 결정할 것이 없어요");
   return "4 kinds decided, inbox empty";
@@ -579,11 +580,11 @@ check("R4-72", "모니터: 락을 잡지 않음 (쓰기 경로 없음)", () => {
 });
 
 // ---------- 10. 플러그인 루트 ----------
-check("R4-73", "플러그인: 17개 core 파일에 개입 패턴 0개", () => {
+check("R4-73", "플러그인: 18개 core 파일에 개입 패턴 0개", () => {
   const sources = coreSources();
-  eq(Object.keys(sources).length, 17);
+  eq(Object.keys(sources).length, 18);
   PP.assertPluginSystemUntouched(sources);
-  return "17 core files, 0 forbidden patterns";
+  return "18 core files, 0 forbidden patterns";
 });
 check("R4-74", "플러그인: 파일 누락 시 FAIL", () => {
   const sources = coreSources(); delete sources["monitor.js"];
@@ -646,11 +647,15 @@ check("R4-84", "재확인 R3-02: markLoggedIn 존재 + authenticating→logged-i
   eq(w.state, "logged-in");
   return "markLoggedIn 존재 + logged-in 전이";
 });
-check("R4-85", "재확인 R3-11: enabled 0/1/'false'도 ON (명시 false만 OFF)", () => {
-  eq(S.readEnabled({ enabled: 0 }), true);
+check("R4-85", "재확인 R3-11: enabled 0/'false'도 OFF (B-13 fix), 1/'yes'은 ON", () => {
+  eq(S.readEnabled({ enabled: 0 }), false);
+  eq(S.readEnabled({ enabled: "false" }), false);
+  eq(S.readEnabled({ enabled: "FALSE" }), false);
+  eq(S.readEnabled({ enabled: " false " }), false);
   eq(S.readEnabled({ enabled: 1 }), true);
-  eq(S.readEnabled({ enabled: "false" }), true);
-  return "0/1/'false' → ON";
+  eq(S.readEnabled({ enabled: "yes" }), true);
+  eq(S.readEnabled({ enabled: false }), false);
+  return "0/'false' → OFF; 1/'yes' → ON";
 });
 check("R4-86", "재확인 R3-12: 공백 deviceId ' '는 새로 만든다", () => {
   const r = S.getOrCreateDeviceId({ version: "2.1.0", enabled: true, deviceId: " " });
@@ -671,7 +676,7 @@ check("R4-89", "재확인 R3-21: Needs You 중복 id 추가 시 throw", () => {
   ib = N.addItem(ib, "decisions", { id: "d1", title: "a" });
   throws(() => N.addItem(ib, "decisions", { id: "d1", title: "b" }), /duplicate item id: d1/);
   ib = N.decide(ib, "decisions", "d1", "yes");
-  eq(ib.decisions.filter((i) => i.status === "decided").length, 1);
+  eq(ib.decisions.filter((i) => i.status === "resolved").length, 1);
   return "중복 id 추가 throw + 결정 1개만 decided";
 });
 check("R4-90", "재확인 R3-43: Postgres 가드가 배열 형태도 잡는다", () => {

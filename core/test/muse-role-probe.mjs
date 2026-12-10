@@ -324,7 +324,7 @@ run("MR-N1", "뮤즈 결정: Needs You 4종 전부", () => {
 run("MR-N2", "뮤즈 결정: 한 번 결정하면 다시 결정 불가", () => {
   let inbox = addItem(createInbox(), "decisions", { id: "d1", title: "go?" });
   inbox = decide(inbox, "decisions", "d1", "yes");
-  assert(inbox.decisions[0].status === "decided", "decided");
+  assert(inbox.decisions[0].status === "resolved", "resolved");
   assertThrows(() => decide(inbox, "decisions", "d1", "no"), "already decided");
   assertThrows(() => decide(inbox, "decisions", "missing", "yes"), "no such item");
   assertThrows(() => decide(createInbox(), "decisions", "x", ""), "a choice is required");
@@ -334,11 +334,13 @@ run("MR-N2", "뮤즈 결정: 한 번 결정하면 다시 결정 불가", () => {
 run("MR-N3", "뮤즈 결정: PR 머지/닫기 가드", () => {
   let inbox = addItem(createInbox(), "pr-review-merge", { id: "pr1", title: "PR #2" });
   inbox = decidePr(inbox, "pr1", "merge");
-  assert(inbox["pr-review-merge"][0].status === "merged", "merged");
+  assert(inbox["pr-review-merge"][0].status === "resolved", "resolved+merge");
+  assert(inbox["pr-review-merge"][0].resolution === "merge", "resolution merge");
   assertThrows(() => decidePr(inbox, "pr1", "close"), "merged PR cannot be closed");
   let inbox2 = addItem(createInbox(), "pr-review-merge", { id: "pr2", title: "PR #3" });
   inbox2 = decidePr(inbox2, "pr2", "close");
-  assert(inbox2["pr-review-merge"][0].status === "closed", "closed");
+  assert(inbox2["pr-review-merge"][0].status === "resolved", "resolved+close");
+  assert(inbox2["pr-review-merge"][0].resolution === "close", "resolution close");
   assertThrows(() => decidePr(inbox2, "pr2", "explode"), "unknown PR action");
   return "merge/close guarded";
 });
@@ -349,7 +351,7 @@ run("MR-N4", "뮤즈 결정: 권한 허용/거부 + 보고서 읽음", () => {
   assert(inbox["permission-requests"][0].choice === "allow", "allowed");
   inbox = addItem(inbox, "reports-fyis", { id: "r1", title: "야간 보고" });
   inbox = markReportRead(inbox, "r1");
-  assert(inbox["reports-fyis"][0].status === "decided", "report read");
+  assert(inbox["reports-fyis"][0].status === "resolved", "report read");
   assertThrows(() => decidePermission(inbox, "p1", "yes"), "allow must be a boolean");
   return "permission+report decided";
 });
@@ -667,7 +669,7 @@ run("MR-F1", "뮤즈 역할: 편의성·지시 계층, 실행은 코어", () => 
   const apiItem = MENU_ITEMS_7.find((m) => m.id === "api-input-provider-settings-link");
   assert(apiItem && apiItem.kind === "link" && apiItem.target === "existing-provider-settings", "API item is a link by id, not an input field");
   assertDeepEqual(INTEGRATION_SEAMS, ["agents", "exec-route", "provider-auth"], "3 seams by name");
-  assert(BASE_COMMIT === "4f516f0e" && assertBaseline(BASE_COMMIT) === true, "baseline 4f516f0e (rebase must update BASE_COMMIT + assertBaseline together)");
+  assert(BASE_COMMIT === "205f5580" && assertBaseline(BASE_COMMIT) === true, "baseline 205f5580 (rebase must update BASE_COMMIT + assertBaseline together)");
   // Simulated login is explicitly NOT the real login: PC install proves it.
   assert(museSession().session.accountId === "muse-simulated", "probe login is simulated; real login is PC-ONLY");
   return "7 menus, 3 seams, convenience layer, simulated login marked";
@@ -724,7 +726,7 @@ run("MR-E2E", "뮤즈 종단 간: 로그인→지시→감시→결정→머지�
   assert(retryFailedOnly(sessions).length === 1, "E2E: retry failed only");
   let inbox = addItem(createInbox(), "pr-review-merge", { id: "pr1", title: "PR #2" });
   inbox = decidePr(inbox, "pr1", "merge");
-  assert(inbox["pr-review-merge"][0].status === "merged", "E2E: PR merged");
+  assert(inbox["pr-review-merge"][0].status === "resolved", "E2E: PR merged");
   // 5. 머지 후 다음 목표로 전진한다.
   bot = advanceAfterMerge(bot, { prUrl: "https://github.com/kingchobo10/mixdog/pull/2", nextGoal: "메뉴 7개 붙여줘" });
   assert(bot.goal === "메뉴 7개 붙여줘", "E2E: advanced to next goal");

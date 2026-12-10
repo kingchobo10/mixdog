@@ -116,7 +116,7 @@ check("M-08", "Needs You: decide with choice 0 throws", () => {
 check("M-09", "Needs You: decide with boolean choice passes", () => {
   const inbox = addItem(createInbox(), "decisions", { id: "d1" });
   const decided = decide(inbox, "decisions", "d1", true);
-  eq(decided.decisions[0].status, "decided");
+  eq(decided.decisions[0].status, "resolved");
 });
 
 // M-10: assertNoPostgres is case-insensitive on keys and values.
@@ -130,13 +130,21 @@ check("M-11", "assertNoPostgres: prose note mentioning postgres is allowed", () 
   eq(assertNoPostgres({ notes: "postgres migration planned" }), true);
 });
 
-// M-12: resolveCallRoute with executingRole 'lead' throws (lead is not a shipped role).
-check("M-12", "resolveCallRoute: executingRole 'lead' is not a shipped role, throws", () => {
-  throws(() => resolveCallRoute({
+// M-12: resolveCallRoute with executingRole 'lead' now RESOLVES via the
+// profile lead route (B-4 fix: "lead" is a pseudo-role). The old
+// expectation (lead throws "unknown executing role") is retired; the
+// lead-claim path through guardExecCall is reachable again.
+check("M-12", "resolveCallRoute: executingRole 'lead' resolves via routes.lead (B-4)", () => {
+  const r = resolveCallRoute({
     menuSelection: { provider: "p", model: "m" },
     profile: { routes: { lead: { provider: "p", model: "m" } } },
     executingRole: "lead",
-  }), "unknown executing role");
+  });
+  eq(r.route.provider, "p");
+  eq(r.route.model, "m");
+  eq(r.leadSource, "menu", "menu selection overrides the lead for this call");
+  // Non-shipped roles still throw.
+  throws(() => resolveCallRoute({ executingRole: "not-a-role" }), "unknown executing role");
 });
 
 // M-13: resolveCallRoute menu with provider only throws.

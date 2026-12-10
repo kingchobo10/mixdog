@@ -148,10 +148,10 @@ check("B01", "메뉴 7개: 개수 7, id 유일, 이름 있음", () => {
 check("B02", "메뉴: 기본 ON (createConfig enabled=true, isEnabled)", () => {
   eq(IX.createConfig().enabled, true); eq(IX.isEnabled(), true); eq(IX.isEnabled(IX.createConfig({ enabled: false })), false);
 });
-check("B03", "메뉴: baseline 4f516f0e, 잘못된 baseline throw", () => {
-  eq(IX.BASE_COMMIT, "4f516f0e");
+check("B03", "메뉴: baseline 205f5580, 잘못된 baseline throw", () => {
+  eq(IX.BASE_COMMIT, "205f5580");
   throws(() => IX.assertBaseline("00000000"), /baseline/);
-  IX.assertBaseline("4f516f0e");
+  IX.assertBaseline("205f5580");
 });
 check("B04", "메뉴 진입 빈 상태: 템플릿 목록 6개, 인박스 비어있음, 스케줄 0개", () => {
   eq(T.listTemplates().length, 6);
@@ -178,7 +178,7 @@ function freshInbox() {
 check("C01", "Needs You 결정: 승인(문자열) 1클릭, 무응답은 open 유지", () => {
   let ib = freshInbox();
   ib = N.decide(ib, "decisions", "d1", "yes");
-  eq(ib.decisions[0].status, "decided"); eq(ib.decisions[0].choice, "yes");
+  eq(ib.decisions[0].status, "resolved"); eq(ib.decisions[0].choice, "yes");
   eq(N.openItems(ib, "permission-requests").length, 1); // 무응답 유지
 });
 check("C02", "Needs You 거부: permission deny(boolean false)", () => {
@@ -191,16 +191,16 @@ check("C02", "Needs You 거부: permission deny(boolean false)", () => {
 });
 check("C03", "Needs You PR: merge 후 close 불가, close 후 merge 불가(이미 결정)", () => {
   let ib = freshInbox();
-  ib = N.decidePr(ib, "p1", "merge"); eq(ib["pr-review-merge"][0].status, "merged");
+  ib = N.decidePr(ib, "p1", "merge"); eq(ib["pr-review-merge"][0].status, "resolved"); eq(ib["pr-review-merge"][0].resolution, "merge");
   throws(() => N.decidePr(ib, "p1", "close"), /cannot be closed/);
   let ib2 = freshInbox(); ib2 = N.decidePr(ib2, "p1", "close");
-  eq(ib2["pr-review-merge"][0].status, "closed");
+  eq(ib2["pr-review-merge"][0].status, "resolved"); eq(ib2["pr-review-merge"][0].resolution, "close");
   throws(() => N.decidePr(ib2, "p1", "merge"), /already decided/);
   throws(() => N.decidePr(freshInbox(), "p1", "approve"), /unknown PR action/);
 });
 check("C04", "Needs You 보고서: markReportRead, 이중 결정 throw", () => {
   let ib = freshInbox();
-  ib = N.markReportRead(ib, "r1"); eq(ib["reports-fyis"][0].status, "decided");
+  ib = N.markReportRead(ib, "r1"); eq(ib["reports-fyis"][0].status, "resolved");
   throws(() => N.markReportRead(ib, "r1"), /already decided/);
 });
 check("C05", "Needs You 방어: 빈 선택/{} /[] /0 은 결정으로 기록 안 됨, 없는 항목 throw, 모르는 kind throw", () => {
@@ -640,10 +640,10 @@ check3("R3-10", "assertLoginClean은 키를 들고 있거나 Tailscale을 쓴 �
   eq(L.assertLoginClean({}), true);
   return "빈 객체는 clean=true (accountId 검사는 이 함수의 일이 아님)";
 });
-check3("R3-11", "스펙: 명시 false만 OFF. 0/1/'false' 문자열은 OFF가 아니어야 한다.", "enabled가 0, 1, 'false' 문자열인 손상 settings", "readEnabled({enabled:0}) / ({enabled:1}) / ({enabled:'false'})", () => {
+check3("R3-11", "스펙(B-13 fix): 명시 OFF 값(false/0/'false')은 OFF. 1/'yes'은 ON.", "enabled가 0, 1, 'false' 문자열인 settings", "readEnabled({enabled:0}) / ({enabled:1}) / ({enabled:'false'})", () => {
   const a = S.readEnabled({ enabled: 0 }), b = S.readEnabled({ enabled: 1 }), c = S.readEnabled({ enabled: "false" });
-  if (a !== true || b !== true || c !== true) throw new Error(`예상과 다른 값: 0→${a}, 1→${b}, 'false'→${c}`);
-  return "0/1/'false' → ON";
+  if (a !== false || b !== true || c !== false) throw new Error(`예상과 다른 값: 0→${a}, 1→${b}, 'false'→${c}`);
+  return "0/'false' → OFF; 1 → ON";
 });
 check3("R3-12", "deviceId는 유효한 식별자여야 한다. 공백만 있는 값은 유효가 아니다.", "deviceId가 공백 ' ' 하나인 settings", "getOrCreateDeviceId({version:'2.1.0', enabled:true, deviceId:' '})", () => {
   const r = S.getOrCreateDeviceId({ version: "2.1.0", enabled: true, deviceId: " " });
@@ -696,7 +696,7 @@ check3("R3-19", "isEnabled의 의도는 기본 ON이다. 빈 설정 {}도 ON이�
 // --- C. Needs You (R3-20..24) ---
 check3("R3-20", "decide의 choice는 비어 있지 않은 문자열 또는 boolean이다.", "decisions 종류에 boolean true로 결정", "decide(freshInbox(), 'decisions', 'd1', true)", () => {
   const ib = N.decide(freshInbox(), "decisions", "d1", true);
-  eq(ib.decisions[0].status, "decided"); eq(ib.decisions[0].choice, true);
+  eq(ib.decisions[0].status, "resolved"); eq(ib.decisions[0].choice, true);
   return "boolean choice가 decisions 종류에도 기록됨 (스펙상 허용)";
 });
 check3("R3-21", "항목 id는 결정을 가리키는 열쇠다. 중복 id가 있으면 안 된다.", "같은 id로 두 번 추가", "addItem 2회(id 'd1') 후 길이 + decide('d1')가 가리키는 항목", () => {
@@ -704,7 +704,7 @@ check3("R3-21", "항목 id는 결정을 가리키는 열쇠다. 중복 id가 있
   ib = N.addItem(ib, "decisions", { id: "d1", title: "first" });
   throws(() => N.addItem(ib, "decisions", { id: "d1", title: "second" }), /duplicate item id: d1/);
   const d = N.decide(ib, "decisions", "d1", "yes");
-  eq(d.decisions.filter((i) => i.status === "decided").length, 1);
+  eq(d.decisions.filter((i) => i.status === "resolved").length, 1);
   return "중복 id 추가 throw + 결정 1개만 decided";
 });
 check3("R3-22", "이미 결정된 항목은 다시 결정할 수 없다.", "permission 항목을 결정한 뒤 다시 결정", "decidePermission 후 decidePermission 재호출", () => {
@@ -1196,7 +1196,7 @@ check4("R4-02", "전체 제어 진입점: 메뉴 7개가 다 있고, 설치 즉�
   eq(new Set(IX.MENU_ITEM_IDS_7).size, 7);
   eq(IX.isEnabled(IX.createConfig()), true);
   eq(IX.assertBaseline(IX.BASE_COMMIT), true);
-  return "메뉴 7개 유일 + 기본 ON + baseline 4f516f0e";
+  return "메뉴 7개 유일 + 기본 ON + baseline 205f5580";
 });
 check4("R4-03", "봇은 6종 템플릿 중 어느 것으로도 만들 수 있어야 한다.", "템플릿 6종 전수 × 봇 생성", "TEMPLATES 루프 + createBot({template: id}) + validateTemplateSet", () => {
   for (const t of T.TEMPLATES) eq(O.createBot({ goal: "g", template: t.id }).template, t.id);
@@ -1216,7 +1216,7 @@ check4("R4-05", "흐름 중 PR 머지: PR을 머지하면 봇이 다음 목표�
   let inbox = N.createInbox();
   inbox = N.addItem(inbox, "pr-review-merge", { id: "p1", title: "PR" });
   inbox = N.decidePr(inbox, "p1", "merge");
-  eq(inbox["pr-review-merge"][0].status, "merged");
+  eq(inbox["pr-review-merge"][0].status, "resolved");
   const adv = O.advanceAfterMerge(O.createBot({ goal: "g1" }), { prUrl: "https://x/1", nextGoal: "g2" });
   eq(adv.goal, "g2"); eq(adv.lastMergedPr, "https://x/1");
   return "PR merged + 봇 목표 g1→g2 + PR 링크 기록";
@@ -1441,10 +1441,14 @@ check4("R4-40", "provider 백엔드: lead 백엔드는 메뉴 오버라이드와
   // guardExecCall 경로에서는 두 가드가 서로 모순돼 lead 변경이 절대 통과하지 못한다:
   // B2는 lead 변경을 executingRole 'lead'일 때만 허용하는데, resolveCallRoute는
   // 'lead'를 shipped 역할이 아니라며 거부한다. lead 오버라이드 경로가 guardExecCall에서 죽어 있다.
+  // B-4 FIXED (Track C): resolveCallRoute now accepts "lead" as a pseudo-role
+  // resolving via routes.lead / leadFallback, so this path is live. The
+  // try/catch below now expects success; the comment above is kept as the
+  // history of the bug.
   try {
     TG.guardExecCall(mkCall({ menuSelection: mkMenu({ provider: "p9", model: "m9" }), providerConfigByRole: { lead: { provider: "p9", model: "m9" } } }));
   } catch (e) {
-    throw new Error(`lead 백엔드 변경이 메뉴 오버라이드와 함께도 guardExecCall을 통과하지 못함 — ${e.message} (두 가드 모순으로 lead 오버라이드 경로가 죽어 있음, 새 결함, 고치지 않음)`);
+    throw new Error(`lead 백엔드 변경이 메뉴 오버라이드와 함께도 guardExecCall을 통과하지 못함 — ${e.message} (B-4 fix should have made this path live)`);
   }
   return "lead+오버라이드 통과";
 });
@@ -1606,14 +1610,14 @@ check4("R4-67", "Needs You 결정 1종: 결정을 승인하면 항목이 decided
   let inbox = N.createInbox();
   inbox = N.addItem(inbox, "decisions", { id: "d1", title: "방향 결정" });
   inbox = N.decide(inbox, "decisions", "d1", "yes");
-  eq(inbox.decisions[0].status, "decided"); eq(inbox.decisions[0].choice, "yes");
+  eq(inbox.decisions[0].status, "resolved"); eq(inbox.decisions[0].choice, "yes");
   return "decisions 승인 decided";
 });
 check4("R4-68", "Needs You 결정 2종: PR을 머지하면 merged가 돼야 한다.", "pr-review-merge 머지", "addItem(pr)→decidePr('merge')", () => {
   let inbox = N.createInbox();
   inbox = N.addItem(inbox, "pr-review-merge", { id: "p1", title: "PR #3" });
   inbox = N.decidePr(inbox, "p1", "merge");
-  eq(inbox["pr-review-merge"][0].status, "merged");
+  eq(inbox["pr-review-merge"][0].status, "resolved"); eq(inbox["pr-review-merge"][0].resolution, "merge");
   return "PR merged";
 });
 check4("R4-69", "Needs You 결정 3종: 권한을 허용하면 allow가 기록돼야 한다.", "permission-requests 허용", "addItem(permission)→decidePermission(true)", () => {
@@ -1634,14 +1638,14 @@ check4("R4-71", "Needs You 거부: 결정을 boolean false로 하면 거부로 �
   let inbox = N.createInbox();
   inbox = N.addItem(inbox, "decisions", { id: "d1", title: "방향 결정" });
   inbox = N.decide(inbox, "decisions", "d1", false);
-  eq(inbox.decisions[0].status, "decided"); eq(inbox.decisions[0].choice, false);
+  eq(inbox.decisions[0].status, "resolved"); eq(inbox.decisions[0].choice, false);
   return "decisions 거부(false) 기록";
 });
 check4("R4-72", "Needs You PR: close한 PR은 다시 머지할 수 없어야 한다.", "PR close → merge 시도", "decidePr('close')→decidePr('merge')", () => {
   let inbox = N.createInbox();
   inbox = N.addItem(inbox, "pr-review-merge", { id: "p1", title: "PR" });
   inbox = N.decidePr(inbox, "p1", "close");
-  eq(inbox["pr-review-merge"][0].status, "closed");
+  eq(inbox["pr-review-merge"][0].status, "resolved"); eq(inbox["pr-review-merge"][0].resolution, "close");
   throws(() => N.decidePr(inbox, "p1", "merge"), /already decided/);
   return "close 후 merge throw 확인";
 });
@@ -1677,7 +1681,7 @@ check4("R4-77", "Needs You 중복 id: 같은 id로 두 번 추가하면 한 번�
   inbox = N.addItem(inbox, "decisions", { id: "d1", title: "첫 번째" });
   throws(() => N.addItem(inbox, "decisions", { id: "d1", title: "두 번째" }), /duplicate item id: d1/);
   inbox = N.decide(inbox, "decisions", "d1", "yes");
-  const decided = inbox.decisions.filter((i) => i.status === "decided").length;
+  const decided = inbox.decisions.filter((i) => i.status === "resolved").length;
   eq(decided, 1);
   return "중복 id 추가 throw + 결정 1개만 decided";
 });
@@ -1774,9 +1778,9 @@ check4("R4-91", "전체 제어 관점: settings enabled가 'yes' 문자열이면
   if (S.readEnabled({ enabled: "yes" }) !== true) throw new Error("enabled 'yes'가 OFF로 해석됨 — 'explicit false만 OFF' 스펙과 다름 (A13 계열, 고치지 않음)");
   return "enabled 'yes' → ON";
 });
-check4("R4-92", "전체 제어 관점: settings enabled가 숫자 0이어도 OFF가 아니어야 한다.", "enabled 0", "readEnabled({enabled:0})", () => {
-  if (S.readEnabled({ enabled: 0 }) !== true) throw new Error("enabled 0이 OFF로 해석됨 — 'explicit false만 OFF' 스펙과 다름 (A13 계열, 고치지 않음)");
-  return "enabled 0 → ON";
+check4("R4-92", "전체 제어 관점: settings enabled가 숫자 0이면 OFF여야 한다 (B-13 fix).", "enabled 0", "readEnabled({enabled:0})", () => {
+  if (S.readEnabled({ enabled: 0 }) !== false) throw new Error("enabled 0이 ON으로 해석됨 — B-13 fix는 0을 OFF로 본다");
+  return "enabled 0 → OFF";
 });
 check4("R4-93", "전체 제어 관점: 공백 deviceId ' '를 유효로 재사용하면 안 된다.", "공백 deviceId + 재사용", "getOrCreateDeviceId({deviceId:' '})", () => {
   const r = S.getOrCreateDeviceId({ version: "2.1.0", enabled: true, deviceId: " " });
