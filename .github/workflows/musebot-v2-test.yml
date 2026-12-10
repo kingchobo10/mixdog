@@ -1,0 +1,46 @@
+name: MuseBot v2 internal tests
+
+# MuseBot core lives at the repo ROOT on musebot-v2-merged (not under
+# musebot-v2-core-direct/): core/*.js + core/test/*.mjs, patches/ at root.
+# Internal-operation tests only. Does NOT build / run the original Mixdog
+# source, does NOT install Mixdog.
+# New MuseBot JS core only: node --check + virtual-exec (PASS 80 / FAIL 0 / TOTAL 87 local).
+on:
+  push:
+    branches: [musebot-v2-merged]
+    paths:
+      - "core/**"
+      - "patches/**"
+      - ".github/workflows/musebot-v2-test.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "patches/**"
+      - ".github/workflows/musebot-v2-test.yml"
+
+jobs:
+  musebot-v2-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: node --check (all new core JS + tests)
+        run: |
+          set -e
+          mapfile -t files < <(find core -type f \( -name '*.js' -o -name '*.mjs' \) | sort)
+          if [ "${#files[@]}" -eq 0 ]; then echo "ERROR: no JS files found under core/"; exit 1; fi
+          for f in "${files[@]}"; do
+            echo "check $f"
+            node --check "$f"
+          done
+      - name: virtual-exec (internal-operation tests)
+        run: |
+          set -e
+          node core/test/virtual-exec.mjs | tee /tmp/virtual-exec.log
+          grep -q "FAIL 0" /tmp/virtual-exec.log
+          grep -q "ERRORS: 0" /tmp/virtual-exec.log

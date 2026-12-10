@@ -246,6 +246,25 @@ impl Drop for Shared {
     }
 }
 
+/// Brings a `user_version` 2 file to 3 in one transaction (MuseBot v2.1
+/// tables, STATE_V3_DELTA). Any other file is left to `open_schema`'s checks.
+/// Mirrors upgrade_v1 exactly: same transaction shape, same guard.
+#[allow(clippy::disallowed_methods, reason = "part of `CoreState::open`, which opens the SQLite file itself on the same boot call")]
+pub(crate) fn upgrade_v2(path: &Path) -> Result<(), DbError> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut conn = crate::sqlite::open_connection(path)?;
+    let app: i32 = conn.pragma_query_value(None, "application_id", |r| r.get(0))?;
+    let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if app == STATE_APPLICATION_ID && version == 2 {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch(crate::schema::sql::STATE_V3_DELTA)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
 /// Brings a `user_version` 1 file to 2 in one transaction. Any other file is left to `open_schema`'s checks.
 #[allow(clippy::disallowed_methods, reason = "part of `CoreState::open`, which opens the SQLite file itself on the same boot call")]
 pub(crate) fn upgrade_v1(path: &Path) -> Result<(), DbError> {
@@ -474,6 +493,7 @@ impl CoreState {
     fn open_with(thread: SqliteWriterThread, read_lane: InteractiveIo, path: &Path, scan_rows: bool) -> Result<(CoreState, usize, SetAside), DbError> {
         let resumed = finish_set_aside(path)?;
         upgrade_v1(path)?;
+        upgrade_v2(path)?;
         let mut conn = open_schema(path, STATE_DDL, STATE_APPLICATION_ID, STATE_USER_VERSION)?;
         if scan_rows {
             // Every page is read once now: a file cut short or damaged below the header would open and then fail table by table.

@@ -9,6 +9,8 @@ pub mod boundary;
 pub mod feed;
 pub mod launcher;
 pub mod lifecycle;
+pub mod lock;
+pub mod manifest;
 pub mod profile;
 pub mod route;
 pub mod run;
@@ -291,6 +293,29 @@ pub fn run_command(options: ExecOptions) -> i32 {
     let Some(host_data_dir) = mixdog_store::paths::Paths::from_process(&js.package_root).map(|paths| paths.data_dir) else {
         eprintln!("mixdog: no data directory (set MIXDOG_DATA_DIR or HOME)");
         return 1;
+    };
+    // MuseBot single-writer guard (F1, Q1): a MuseBot-routed run (one
+    // carrying --route-profile) takes the lock before any executor starts;
+    // a plain exec run takes no lock. The lock file is
+    // <dataDir>/.musebot-write.lock, the same file the JS core's
+    // single-writer-lock.js uses, so CLI and desktop contend on one file.
+    // Already held -> fail fast ("another Mixdog writer is running"),
+    // no retry, no stale-lock removal. The guard lives to the end of
+    // this function; dropping it closes the handle and removes the file.
+    let _musebot_lock = if options.route_profile.is_some() {
+        match lock::acquire_musebot_write_lock(&host_data_dir) {
+            Ok(guard) => Some(guard),
+            Err(lock::LockError::Busy) => {
+                eprintln!("another Mixdog writer is running");
+                return 1;
+            }
+            Err(error) => {
+                eprintln!("musebot lock error: {error}");
+                return 1;
+            }
+        }
+    } else {
+        None
     };
     let (executors, tokens) = match mixdog_app_server_daemon::boot_executors() {
         Ok(booted) => booted,

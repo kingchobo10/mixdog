@@ -2,6 +2,7 @@
 // the Agents pane's order (agentContacts), each opening its home chat on the
 // Agents page.
 import { useMemo } from 'react';
+import { MUSEBOT_CAPABILITIES, agentsSnapshotFromRegistry, emitManifestSnapshot } from '../../../../core/capability-manifest.js';
 import type { DesktopSessionSummary } from '../shared/contract';
 import { type AgentContact, agentContacts } from './agent-contacts-model';
 import { openAgentProfile } from './agent-panel-tab';
@@ -79,6 +80,26 @@ export function useSidebarAgents(
   });
   const contactHomeIds = useMemo(() => contactHomeAgentIds(values.agents), [values.agents]);
   return { contacts, rooms, openRoom, openAgent, openAgentProfile: openAgentProfileOf, contactHomeIds };
+}
+
+/** MuseBot capability manifest, agents seam (a): the agents reference
+ * this hook already reads (useSidebarReferences) is turned into a
+ * validated, frozen F2 snapshot — in memory, once per call, writing
+ * nothing and taking no lock. There is NO sendManifestToMuse in this
+ * codebase, so this helper RETURNS the snapshot to its caller instead
+ * of inventing a send path: the MuseBot agent home / Muse login flow
+ * is the consumer. Roles come from the core's agent listing at call
+ * time (contactAgentRows), never from a hardcoded count.
+ */
+export function musebotAgentsManifest(deviceId: string, agents: unknown) {
+  const names = contactAgentRows(agents).map((row) => row.id);
+  const manifest = agentsSnapshotFromRegistry({
+    deviceId,
+    registryAgents: names,
+    providers: [],
+    capabilities: [...MUSEBOT_CAPABILITIES],
+  });
+  return emitManifestSnapshot(manifest);
 }
 
 /** The agents whose home thread is a contact row (Mixy and every listed bot);

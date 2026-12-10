@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { ErrorNotice } from '../ErrorNotice';
 
 import type { DesktopApi } from '../../shared/contract';
@@ -47,9 +47,46 @@ import { ConnectorsPanel } from './connectors-panel';
 import { PhoneUpdatePanel } from './phone-app-update-group';
 import { ProvidersPanel } from './provider-panel';
 import { ModelManagementPanel } from './model-management-panel';
+import { MuseLoginPanel } from './muse-login-panel';
 import { desktopBridge } from './desktop-bridge';
 
 export { OAuthControl } from './provider-panel';
+
+/**
+ * MuseBot settings page: the direct Muse login panel.
+ * deviceName comes from the real API (getRemoteAccessSettings, in the
+ * CapabilityApi pick list: its name/defaultName is the OS hostname);
+ * platform from navigator.
+ * deviceId is session-scoped here (crypto.randomUUID, stable for this
+ * window's lifetime): the renderer has no existing API that serves the
+ * persistent ~/.musebot/settings.json id, so the persistent id is served
+ * by main (ipc-musebot.ts getOrCreateMusebotDeviceId) and the renderer
+ * bridge call for it is the remaining PC follow-up — recorded in
+ * MERGE-STATUS.md, not invented here. A session id is never persisted
+ * as if it were the stored one.
+ */
+function MuseBotSettingsPanel({ context }: { context: PanelContext }) {
+  const [deviceName, setDeviceName] = useState('this PC');
+  const [deviceId] = useState(() =>
+    typeof globalThis.crypto?.randomUUID === 'function' ? globalThis.crypto.randomUUID() : ''
+  );
+  useEffect(() => {
+    let alive = true;
+    void context.api
+      .getRemoteAccessSettings?.()
+      .then((settings) => {
+        const shape = settings as unknown as { name?: string; defaultName?: string };
+        const name = shape?.name || shape?.defaultName;
+        if (alive && name) setDeviceName(name);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [context.api]);
+  if (!deviceId) return null;
+  return <MuseLoginPanel deviceId={deviceId} deviceName={deviceName} platform={globalThis.navigator?.platform ?? ''} />;
+}
 
 export function CategoryPanel({ category, context }: { category: CapabilityCategory; context: PanelContext }) {
   if (category === 'builtins') return <BuiltInFeaturesPanel {...context} />;
@@ -72,6 +109,7 @@ export function CategoryPanel({ category, context }: { category: CapabilityCateg
   if (category === 'display') return <DisplayPanel {...context} />;
   if (category === 'skin') return <SkinPanel {...context} />;
   if (category === 'bots') return <BotsPanel {...context} />;
+  if (category === 'musebot') return <MuseBotSettingsPanel context={context} />;
   if (category === 'work') return <WorkPanel {...context} />;
   if (category === 'worktrees') return <WorktreesPanel active={context.active} />;
   if (category === 'delegation') return <DelegationPanel {...context} />;

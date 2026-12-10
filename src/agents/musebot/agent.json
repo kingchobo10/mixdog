@@ -1,0 +1,1 @@
+{"description":"The resident goal-owning bot: takes one goal from Muse, splits it into child sessions, and drives them to a merged PR, asking the user only through Needs You decisions. Runs only on routes a --route-profile names; the Lead route is the menu's --provider/--model for that call.","entry":"AGENT.md","id":"musebot","name":"MuseBot"}

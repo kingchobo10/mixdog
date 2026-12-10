@@ -215,7 +215,7 @@ async fn a_route_profile_on_the_command_line_opens_delegation() {
     opts.json = true;
     let launcher = FakeLauncher::new("sess_profile", vec![Turn::Events(vec![assistant("done"), completed()])]);
     let (code, sink) = run_with(opts, &launcher, dir.path(), never()).await;
-    assert_eq!((code, sink.stderr()), (0, Vec::<String>::new()));
+    assert_eq!((code, sink.stderr()), (0, vec!["mixdog: musebot manifest skipped: no deviceId in ~/.musebot/settings.json (login first)\n".to_owned()]));
     assert_eq!(launcher.calls()[0].1["session"]["disallowDelegation"], false);
     assert_eq!(json_lines(&sink)[0]["session"]["delegation"], true, "the session line reports the delegation the run has");
 }

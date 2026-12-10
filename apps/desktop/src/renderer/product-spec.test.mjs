@@ -63,6 +63,10 @@ test('the rail runs in Basics, AI behavior, Integrations and Support sections, B
       'delegation',
       'worktrees',
       'providers',
+      // MuseBot (merged feature): Integrations, directly below Providers.
+      // The rail's order and section adjacency are unchanged; the list
+      // gains only the one intentionally added category.
+      'musebot',
       'models',
       'connection',
       'auth',

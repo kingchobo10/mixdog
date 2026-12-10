@@ -43,6 +43,10 @@ export const SETTINGS_ITEMS = [
     kind: 'toggle',
   },
   { value: 'providers', label: 'Providers', description: 'Auth, API keys, OAuth, local.', kind: 'open' },
+  // MuseBot: direct Muse login + MuseBot controls. Added by the MuseBot
+  // merge; adding the item also adds 'musebot' to the SettingsSection
+  // type (SettingsView derives it from SETTINGS_ITEMS).
+  { value: 'musebot', label: 'MuseBot', description: 'Muse login and MuseBot.', kind: 'open' },
   {
     value: 'model-management',
     label: 'Model management',
@@ -99,6 +103,7 @@ export type SettingsCategory =
   | 'context'
   | 'output-style'
   | 'providers'
+  | 'musebot'
   | 'models'
   | 'git'
   | 'connection'
@@ -200,6 +205,14 @@ export const SETTINGS_CATEGORIES = [
     label: 'Providers',
     group: 'Integrations',
     items: ['providers'],
+  },
+  // MuseBot lives in Integrations, directly below Providers: the login
+  // panel is rendered by CategoryPanel ('musebot' case, capability-panels).
+  {
+    value: 'musebot',
+    label: 'MuseBot',
+    group: 'Integrations',
+    items: ['musebot'],
   },
   // Directly below Providers: which connected models /model lists, and favorites.
   {
