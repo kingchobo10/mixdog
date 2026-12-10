@@ -35,6 +35,7 @@ import { registerVisualizeIpc, type VisualizeIpcHost } from './ipc-visualize';
 import { DesktopStateBridge, type DesktopUpdater } from './ipc-state-bridge';
 import { registerWindowSettingsIpc } from './ipc-window-settings';
 import type { PcQuotaHost } from './ipc-host-extras';
+import { registerMuseBotIpc } from './musebot/ipc';
 import { createAllowAllActionsConfirm } from './developer-risk-confirm';
 import { registerHostExtrasIpc } from './ipc-host-extras';
 import { CORE_PORT_OPEN_CHANNEL, CORE_PORT_RETRY_CHANNEL, type CorePortRelay, type CoreSlot } from './core-port/relay';
@@ -306,6 +307,18 @@ export function registerDesktopIpc(
     uploads: serverUploads,
   });
   registerSessionIpc({ handle, remoteHosts, core: protocol });
+  // MuseBot IPC (bundle 1-4): registered once at app start; later
+  // windows are no-ops. The handlers live for the app lifetime, so the
+  // per-window cleanup below deliberately does NOT dispose them.
+  // The sender-frame allowlist is the window's own current URL, evaluated
+  // per call (file:// exact path only — no prefix matching).
+  registerMuseBotIpc({
+    ipcMain,
+    allowedFrameUrls: (win) => {
+      const url = win.webContents.getURL();
+      return url ? [url] : [];
+    },
+  });
   registerBrowserIpc({ handle, browserHost, browserLogin, decideApproval: decideBrowserApproval });
   registerComputerIpc({ handle, shell, computer, invokeDesktopOperation });
   registerVisualizeIpc({ handle, visualize });
