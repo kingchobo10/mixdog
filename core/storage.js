@@ -26,14 +26,16 @@
 
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { existsSync } from "node:fs";
 import { defaultDataDir, withLock, withLockAsync } from "./single-writer-lock.js";
 
 // Every JS-side MuseBot write goes through the F1 lock. The real SQLite
 // writes happen on the Rust side (mixdog-store), where patch 04 acquires
 // the same lock file; this wrapper is the JS-side entry point so a write
 // without a lock cannot happen by accident (DeepSeek review #8).
-// Async functions are NOT protected here (same reason as withLock in
-// single-writer-lock.js); use withMusebotWriteAsync.
+// Async functions are rejected before they are called; use
+// withMusebotWriteAsync. A sync function that returns a thenable is held
+// under the lock until it settles (B-2 fix in single-writer-lock.js).
 export function withMusebotWrite(dataDir, fn) {
   if (typeof fn !== "function" && typeof dataDir === "function") {
     fn = dataDir;
@@ -42,13 +44,7 @@ export function withMusebotWrite(dataDir, fn) {
   if (fn && fn.constructor && fn.constructor.name === "AsyncFunction") {
     throw new TypeError("withMusebotWrite does not support async functions; use withMusebotWriteAsync");
   }
-  return withLock(dataDir, () => {
-    const result = fn();
-    if (result && typeof result.then === "function") {
-      throw new TypeError("withMusebotWrite does not support async functions; use withMusebotWriteAsync");
-    }
-    return result;
-  });
+  return withLock(dataDir, fn);
 }
 
 export async function withMusebotWriteAsync(dataDir, fn) {
@@ -78,8 +74,16 @@ export const MUSEBOT_TABLES = [
   "musebot_runs",
 ];
 
+// Schema version owned by Rust (mixdog-store migration v3). JS NEVER writes
+// user_version: it only reads it (ensureMusebotSchema). B-10 fix — the old
+// DDL embedded `PRAGMA user_version = 3`, which contradicted the ownership
+// rule (JS writing the version Rust owns).
+export const MUSEBOT_SCHEMA_VERSION = 3;
+
 export const MUSEBOT_SQLITE_DDL = `
 -- MuseBot v2.1 tables. New tables only; no existing Mixdog table is altered.
+-- No PRAGMA user_version here: the version is owned by the Rust migration
+-- (mixdog-store state_v3_delta.sql). JS reads it, never writes it.
 CREATE TABLE IF NOT EXISTS musebot_bots (
   id TEXT PRIMARY KEY,
   goal TEXT NOT NULL,
@@ -120,9 +124,187 @@ CREATE TABLE IF NOT EXISTS musebot_runs (
 );
 `.trim();
 
+// Bundle 1-4 tables (separate from MUSEBOT_TABLES so the 5-table contract
+// above is not broken). JS-additive; Rust DDL diff test must stay 0 for the
+// tables Rust owns, and these tables are documented as JS-owned.
+export const MUSEBOT_BRIDGE_TABLES = [
+  "musebot_bridge_commands",
+  "musebot_bridge_results",
+  "musebot_bridge_tool_data",
+  "musebot_bridge_nonces",
+];
+
+export const MUSEBOT_IDEMPOTENCY_DDL = `
+CREATE TABLE IF NOT EXISTS musebot_idempotency (
+  channel TEXT NOT NULL,
+  client_request_id TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  response_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (channel, client_request_id)
+);
+`.trim();
+
+export const MUSEBOT_UNDO_TOKENS_DDL = `
+CREATE TABLE IF NOT EXISTS musebot_undo_tokens (
+  token TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  pre_state_json TEXT NOT NULL,
+  post_state_json TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+`.trim();
+
+export const MUSEBOT_MODEL_SELECTION_DDL = `
+CREATE TABLE IF NOT EXISTS musebot_bot_model_selection (
+  bot_id TEXT PRIMARY KEY,
+  provider_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS musebot_child_session_model_selection (
+  child_session_id TEXT PRIMARY KEY,
+  provider_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS musebot_task_model_selection (
+  task_id TEXT PRIMARY KEY,
+  provider_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  selected_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`.trim();
+
+export const MUSEBOT_BRIDGE_DDL = `
+CREATE TABLE IF NOT EXISTS musebot_bridge_commands (
+  command_id TEXT PRIMARY KEY,
+  payload_hash TEXT NOT NULL,
+  state TEXT NOT NULL,
+  delivered_at TEXT,
+  acked_at TEXT,
+  lease_until TEXT,
+  result_json TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS musebot_bridge_results (
+  command_id TEXT PRIMARY KEY,
+  result_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS musebot_bridge_tool_data (
+  tool TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  expires_at TEXT,
+  PRIMARY KEY (tool, key)
+);
+CREATE TABLE IF NOT EXISTS musebot_bridge_nonces (
+  nonce TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
+`.trim();
+
+// The real Mixdog database: <dataDir>/state/core.sqlite (mixdog-store
+// state.rs; FORMAT.md §8.3). B-1 fix — the old musebotDbPath() returned
+// <dataDir>/mixdog.sqlite, a wrong, empty database nothing else uses.
+export function mixdogDbPath(dataDir = defaultDataDir()) {
+  return join(dataDir, "state", "core.sqlite");
+}
+
 export function musebotDbPath(dataDir = defaultDataDir()) {
   // Same SQLite database Mixdog already uses; MuseBot adds tables to it.
-  return join(dataDir, "mixdog.sqlite");
+  return mixdogDbPath(dataDir);
+}
+
+// Fail closed when the database file does not exist: JS must never create
+// core.sqlite itself (the Rust store owns creation/migration).
+export function assertMusebotDbPresent(dataDir = defaultDataDir()) {
+  const path = mixdogDbPath(dataDir);
+  if (!existsSync(path)) {
+    const err = new Error(`MUSEBOT_STORAGE_UNAVAILABLE: database not found at ${path}`);
+    err.code = "MUSEBOT_STORAGE_UNAVAILABLE";
+    throw err;
+  }
+  return path;
+}
+
+// Schema guard (B-10). `db` is a duck-typed handle the caller supplies
+// ({ get(sql) -> row, exec(sql) }); this module bundles no SQLite driver.
+// Reads user_version only — never writes it. < 3 fails closed so the Rust
+// migration runs first; >= 3 runs CREATE IF NOT EXISTS only, then verifies
+// user_version is unchanged.
+export function ensureMusebotSchema(db) {
+  if (!db || typeof db.get !== "function" || typeof db.exec !== "function") {
+    throw new TypeError("ensureMusebotSchema requires a db handle with get() and exec()");
+  }
+  const row = db.get("PRAGMA user_version");
+  const version = row ? row.user_version : 0;
+  if (typeof version !== "number" || version < MUSEBOT_SCHEMA_VERSION) {
+    const err = new Error(`MUSEBOT_SCHEMA_TOO_OLD: user_version ${version}, need ${MUSEBOT_SCHEMA_VERSION} (run the Rust migration first)`);
+    err.code = "MUSEBOT_SCHEMA_TOO_OLD";
+    throw err;
+  }
+  db.exec(MUSEBOT_SQLITE_DDL);
+  db.exec(MUSEBOT_IDEMPOTENCY_DDL);
+  db.exec(MUSEBOT_UNDO_TOKENS_DDL);
+  db.exec(MUSEBOT_MODEL_SELECTION_DDL);
+  db.exec(MUSEBOT_BRIDGE_DDL);
+  const after = db.get("PRAGMA user_version");
+  if (!after || after.user_version !== version) {
+    throw new Error(`user_version changed during MuseBot schema ensure (${version} -> ${after ? after.user_version : "?"})`);
+  }
+  return { userVersion: version, ensured: true };
+}
+
+// Single-source counts for the status bar / Needs You badge / queue counts.
+// Takes ONE snapshot object (items + counts read in the same transaction by
+// the caller) so the badge and the list can never disagree.
+export function readMuseBotCounts({ inbox = null, queue = null, bridgeStatus = null, updatedAt = null } = {}) {
+  const openItems = inbox && Array.isArray(inbox.items) ? inbox.items.filter((i) => i && i.status === "open") : [];
+  const queued = queue && Array.isArray(queue.queued) ? queue.queued : [];
+  const running = queue && Array.isArray(queue.running) ? queue.running : [];
+  const failed = queue && Array.isArray(queue.failed) ? queue.failed : [];
+  return {
+    needsYouOpen: openItems.length,
+    queueWaiting: queued.length,
+    queueRunning: running.length,
+    failed: failed.length,
+    bridgeStatus: bridgeStatus || "unknown",
+    updatedAt: updatedAt || new Date().toISOString(),
+  };
+}
+
+// Per-task model selection record + CAS statement (the caller executes it;
+// this module bundles no SQLite driver). Row absent means revision 0.
+// Invalid provider/model must be rejected by the caller BEFORE calling this
+// (422, no write); this builder only validates shapes.
+export function writeTaskModelSelection({ taskId, providerId, modelId, expectedRevision = 0, selectedBy = "user" } = {}) {
+  if (!taskId || typeof taskId !== "string") throw new Error("taskId is required");
+  if (!providerId || typeof providerId !== "string") throw new Error("providerId is required");
+  if (!modelId || typeof modelId !== "string") throw new Error("modelId is required");
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
+    throw new Error("expectedRevision must be a non-negative integer (0 when the row is absent)");
+  }
+  const now = new Date().toISOString();
+  return {
+    taskId,
+    providerId,
+    modelId,
+    revision: expectedRevision + 1,
+    selectedBy,
+    updatedAt: now,
+    sql: `INSERT INTO musebot_task_model_selection (task_id, provider_id, model_id, revision, selected_by, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET provider_id = excluded.provider_id, model_id = excluded.model_id, revision = excluded.revision, selected_by = excluded.selected_by, updated_at = excluded.updated_at WHERE musebot_task_model_selection.revision = ?`,
+    params: [taskId, providerId, modelId, expectedRevision + 1, selectedBy, now, expectedRevision],
+  };
 }
 
 // Guard: any config that SELECTS PostgreSQL / pgvector as its storage is a

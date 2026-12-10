@@ -12,6 +12,7 @@
 // visible, not silent.
 
 import { randomUUID } from "node:crypto";
+import { SESSION_STATES, assertTransitionSession } from "./status-vocabulary.js";
 
 export const DEFAULT_MAX_CONCURRENT_CHILD_SESSIONS = 4;
 
@@ -162,9 +163,38 @@ export function advanceAfterMerge(bot, { prUrl, nextGoal = null }) {
   };
 }
 
+// Bot registry accessors (bundle 1-4): the IPC layer and the bridge call
+// these, never the bot objects directly. Pure: the caller owns the list.
+// Newest first (createdAt desc) so the latest bot is always on top.
+export function listBots(bots = []) {
+  return [...(bots || [])].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+}
+
+export function getBot(bots = [], id) {
+  if (!id) throw new Error("bot id is required");
+  return (bots || []).find((b) => b && b.id === id) ?? null;
+}
+
+export function assertBotExists(bots = [], id) {
+  const bot = getBot(bots, id);
+  if (!bot) throw new Error(`no bot with id: ${id}`);
+  return bot;
+}
+
 // One child session's display record: status, PR link, test result.
+// Statuses are owned by core/status-vocabulary.js (batch A): six states,
+// including "blocked-needs-you" — a child blocked by a Needs You decision
+// can now be represented (B-8 fix; it used to throw "unknown child status").
 export function childSessionRecord({ id, title, status, prUrl = null, testResult = null }) {
-  const allowed = ["planned", "working", "reviewing", "done", "failed"];
-  if (!allowed.includes(status)) throw new Error(`unknown child status: ${status}`);
+  if (!SESSION_STATES.includes(status)) throw new Error(`unknown child status: ${status}`);
   return { id: id ?? randomUUID(), title, status, prUrl, testResult };
+}
+
+// Single-owner compare-and-set transition (batch A): the record's current
+// status is the source; a mismatch or an illegal edge is rejected, never
+// silently coerced. Terminals (done|failed) have no outgoing transitions.
+export function transitionChildSession(record, nextStatus) {
+  if (!record || typeof record !== "object") throw new Error("a child session record is required");
+  assertTransitionSession(record.status, nextStatus);
+  return { ...record, status: nextStatus };
 }
