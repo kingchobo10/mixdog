@@ -4,7 +4,9 @@ name: MuseBot v2 internal tests
 # musebot-v2-core-direct/): core/*.js + core/test/*.mjs, patches/ at root.
 # Internal-operation tests only. Does NOT build / run the original Mixdog
 # source, does NOT install Mixdog.
-# New MuseBot JS core only: node --check + virtual-exec (PASS 80 / FAIL 0 / TOTAL 87 local).
+# New MuseBot JS core only: node --check + all core/test probes
+# (npm run test:musebot-probes: 22 probe files, FAIL 3 fix — probes were
+# previously not wired to any package.json script).
 on:
   push:
     branches: [musebot-v2-merged]
@@ -44,3 +46,7 @@ jobs:
           node core/test/virtual-exec.mjs | tee /tmp/virtual-exec.log
           grep -q "FAIL 0" /tmp/virtual-exec.log
           grep -q "ERRORS: 0" /tmp/virtual-exec.log
+      - name: all MuseBot probes (FAIL 3 fix: npm run test:musebot-probes)
+        run: |
+          set -e
+          npm run test:musebot-probes
