@@ -83,6 +83,7 @@ export const CORE_FILE_LIST = [
   "token-guard.js",
   "plugin-preservation.js",
   "monitor.js",
+  "status-vocabulary.js",
 ];
 
 // 스테이징 core 소스 텍스트를 검사한다. 금지 패턴이 하나라도 있으면

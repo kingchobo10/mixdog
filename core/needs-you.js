@@ -1,5 +1,12 @@
-// Needs You inbox — MuseBot v2.1.
+// Needs You inbox — MuseBot v2.2 (batch A).
 // Four kinds, one click each. Empty means empty; do not hide it.
+//
+// Status vocabulary is owned by core/status-vocabulary.js: non-PR items
+// end at "decided"; PR items end at "merged"|"closed" and go through
+// decidePr only (B-16 fix). decide() rejects the PR kind outright, so
+// the two paths can no longer produce different shapes for one inbox kind.
+
+import { NEEDS_YOU_STATES } from "./status-vocabulary.js";
 
 export const NEEDS_YOU_KINDS = [
   "decisions",
@@ -26,8 +33,13 @@ export function addItem(inbox, kind, item) {
 // One click, one decision. An already-decided item cannot be decided again.
 // choice must be a non-empty string or a boolean (DeepSeek review #17:
 // {} / [] / 0 must not be recorded as a decision).
+// PR items are rejected here (batch A): they go through decidePr only,
+// whose terminal states are "merged"|"closed" — never "decided".
 export function decide(inbox, kind, itemId, choice) {
   if (!NEEDS_YOU_KINDS.includes(kind)) throw new Error(`unknown kind: ${kind}`);
+  if (kind === "pr-review-merge") {
+    throw new Error("PR items must be decided through decidePr, not decide");
+  }
   if ((typeof choice !== "string" || choice === "") && typeof choice !== "boolean") {
     throw new Error("a choice is required (non-empty string or boolean)");
   }
@@ -49,6 +61,9 @@ export function decide(inbox, kind, itemId, choice) {
 // Status records the outcome, not just "decided" (DeepSeek review #6,
 // verified by execution: the old code set status "decided" for a merge,
 // so the merged-close guard was dead code).
+// Single path (batch A): only from "open"; "already decided" is thrown
+// only on the merged|closed terminals. Outcome is validated against the
+// shared vocabulary.
 export function decidePr(inbox, itemId, action) {
   if (!["merge", "close"].includes(action)) {
     throw new Error(`unknown PR action: ${action}`);
@@ -59,11 +74,13 @@ export function decidePr(inbox, itemId, action) {
     throw new Error("a merged PR cannot be closed");
   }
   if (target.status !== "open") throw new Error(`PR item ${itemId} was already decided`);
+  const outcome = action === "merge" ? "merged" : "closed";
+  if (!NEEDS_YOU_STATES.includes(outcome)) throw new Error(`unknown PR outcome: ${outcome}`);
   return {
     ...inbox,
     "pr-review-merge": inbox["pr-review-merge"].map((i) =>
       i.id === itemId
-        ? { ...i, status: action === "merge" ? "merged" : "closed", choice: action, decidedAt: new Date().toISOString() }
+        ? { ...i, status: outcome, choice: action, decidedAt: new Date().toISOString() }
         : i
     ),
   };
