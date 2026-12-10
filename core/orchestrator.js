@@ -15,8 +15,26 @@ import { randomUUID } from "node:crypto";
 
 export const DEFAULT_MAX_CONCURRENT_CHILD_SESSIONS = 4;
 
+// A goal is the bot's whole reason to exist; a non-string, blank, or
+// absurdly long goal would create a bot that loops on nothing meaningful
+// (concerns fix 2026-12-10, MAJOR). Max length 100,000 chars (user-approved
+// 2026-12-10); the stored goal value itself is not changed, only validated.
+export const MAX_GOAL_LENGTH = 100000;
+
+function assertValidGoal(goal) {
+  if (typeof goal !== "string") throw new TypeError("goal must be a string");
+  const trimmed = goal.trim();
+  if (trimmed.length < 1) throw new TypeError("goal must be a non-empty string");
+  // The cap counts the RAW length, not the trimmed length: a goal of
+  // 100,000 spaces plus one character must not pass (DeepSeek review
+  // round 2). The stored goal value itself is still not changed.
+  if (goal.length > MAX_GOAL_LENGTH) {
+    throw new TypeError(`goal must be at most ${MAX_GOAL_LENGTH} characters`);
+  }
+}
+
 export function createBot({ goal, template = null, maxConcurrentChildSessions = DEFAULT_MAX_CONCURRENT_CHILD_SESSIONS }) {
-  if (!goal) throw new Error("goal is required");
+  assertValidGoal(goal);
   if (!Number.isInteger(maxConcurrentChildSessions) || maxConcurrentChildSessions < 1) {
     throw new Error("maxConcurrentChildSessions must be a positive integer");
   }
@@ -36,7 +54,7 @@ export function createBot({ goal, template = null, maxConcurrentChildSessions = 
 // The split itself is done by the orchestrator model in the real system.
 // This enforces the shape: a goal becomes a list of sub-tasks.
 export function splitGoal(goal) {
-  if (!goal) throw new Error("goal is required");
+  assertValidGoal(goal);
   return [{ id: randomUUID(), title: goal, files: [], status: "planned" }];
 }
 

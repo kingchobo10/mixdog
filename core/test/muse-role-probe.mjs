@@ -215,7 +215,7 @@ run("MR-B1", "뮤즈 지시: 봇 생성 + 목표 분해", () => {
   assert(bot.status === "active" && bot.maxConcurrentChildSessions === 4, "bot active, cap explicit");
   const sub = splitGoal(bot.goal);
   assert(sub.length === 1 && sub[0].status === "planned", "goal splits to planned sub-task");
-  assertThrows(() => createBot({ goal: "" }), "goal is required");
+  assertThrows(() => createBot({ goal: "" }), "goal must be a non-empty string");
   assertThrows(() => createBot({ goal: "x", maxConcurrentChildSessions: 0 }), "positive integer");
   return bot.goal;
 });

@@ -26,18 +26,37 @@
 
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { defaultDataDir, withLock } from "./single-writer-lock.js";
+import { defaultDataDir, withLock, withLockAsync } from "./single-writer-lock.js";
 
 // Every JS-side MuseBot write goes through the F1 lock. The real SQLite
 // writes happen on the Rust side (mixdog-store), where patch 04 acquires
 // the same lock file; this wrapper is the JS-side entry point so a write
 // without a lock cannot happen by accident (DeepSeek review #8).
+// Async functions are NOT protected here (same reason as withLock in
+// single-writer-lock.js); use withMusebotWriteAsync.
 export function withMusebotWrite(dataDir, fn) {
   if (typeof fn !== "function" && typeof dataDir === "function") {
     fn = dataDir;
     dataDir = undefined;
   }
-  return withLock(dataDir, fn);
+  if (fn && fn.constructor && fn.constructor.name === "AsyncFunction") {
+    throw new TypeError("withMusebotWrite does not support async functions; use withMusebotWriteAsync");
+  }
+  return withLock(dataDir, () => {
+    const result = fn();
+    if (result && typeof result.then === "function") {
+      throw new TypeError("withMusebotWrite does not support async functions; use withMusebotWriteAsync");
+    }
+    return result;
+  });
+}
+
+export async function withMusebotWriteAsync(dataDir, fn) {
+  if (typeof fn !== "function" && typeof dataDir === "function") {
+    fn = dataDir;
+    dataDir = undefined;
+  }
+  return withLockAsync(dataDir, fn);
 }
 
 // Idempotency persistence: a seen command id is recorded as a musebot_runs
@@ -150,11 +169,22 @@ export function assertNoPostgres(config) {
 // (exact match, case-insensitive, recursive) — a prose VALUE mentioning
 // "token" (e.g. notes: "no token here") is NOT a credential and must not
 // fail (DeepSeek review #1, verified by execution).
-// Credential-key fragments: a key NAME containing one of these is a
-// credential key. Matching rule (gap-fix 2026-12-10, revised after DeepSeek
-// review of the first includes() version): normalize the leaf (lowercase,
-// strip separators), then throw if a fragment occurs at the END of the name
-// or is immediately followed by a credential qualifier (key/value/hash).
+// Matching rule (gap-fix 2026-12-10, revised after DeepSeek review of the
+// first includes() version; hardened again in the concerns fix 2026-12-10):
+// normalize the leaf (lowercase, strip separators), then:
+//   (a) ALLOWLIST FIRST — non-credential compounds such as max_tokens,
+//       tokenizer, token_budget, token_type, password_policy, passwordless,
+//       secret_arn are never credentials, even though they contain a deny
+//       fragment. The allowlist must run before the deny check, or
+//       max_tokens would false-positive.
+//   (b) DENY — strip ONE trailing "s" from the normalized name (plural
+//       forms: apiKeys -> apikey, tokens -> token, secrets -> secret),
+//       then throw if a fragment occurs at the END of the name, equals the
+//       whole name, or is immediately followed by a credential qualifier
+//       (key/value/hash). Fragments: apikey, secret, token, password,
+//       privatekey, accesskey, signingkey, jwt, passwd, pwd, cookie,
+//       sessionid. A leaf that IS exactly "auth" or "authorization" also
+//       throws (value-only credentials in an auth field are credentials).
 // This catches apiToken, secretKey, tokenValue, passwordHash, accessToken,
 // refresh_token — while allowing non-credential compounds such as
 // max_tokens, tokenizer, token_budget, token_type, password_policy,
@@ -162,24 +192,32 @@ export function assertNoPostgres(config) {
 // on max_tokens/tokenizer. Only key names are checked; prose VALUES
 // mentioning "token" are still allowed (see exhaustive R3).
 // Known limitation (documented, not chased): this is a heuristic guard,
-// not a secret scanner. It does not cover privateKey/accessKey/signingKey/
-// passwd/pwd/jwt/cookie/sessionId, plural forms (apiKeys/tokens/secrets),
-// or *Algorithm/*Type/*Id metadata keys. None of those appear as MuseBot
-// config keys in this repo (verified 2026-12-10 by grep), and expanding the
-// list further trades new misses for new false positives — see the
-// includes() rejection above. Revisit only with evidence of a real key.
-const CREDENTIAL_FRAGMENTS = ["apikey", "secret", "token", "password"];
+// not a secret scanner. It does not cover credential-looking VALUES under
+// innocent key names, or *Algorithm/*Type/*Id metadata keys. Revisit only
+// with evidence of a real key.
+const CREDENTIAL_FRAGMENTS = [
+  "apikey", "secret", "token", "password",
+  "privatekey", "accesskey", "signingkey", "jwt", "passwd", "pwd",
+  "cookie", "sessionid",
+];
 const CREDENTIAL_QUALIFIERS = ["key", "value", "hash"];
+const CREDENTIAL_ALLOWLIST = new Set([
+  "maxtoken", "maxtokens", "totaltoken", "totaltokens",
+  "contexttoken", "contexttokens", "prompttoken", "prompttokens",
+  "completiontoken", "completiontokens",
+  "tokenize", "tokenizer", "tokenbudget", "tokentype",
+  "passwordpolicy", "passwordless", "secretarn",
+]);
 
 function isCredentialKey(leaf) {
   const normalized = leaf.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (CREDENTIAL_ALLOWLIST.has(normalized)) return false;
+  // Plural forms: strip one trailing "s" before fragment matching.
+  const stripped = normalized.endsWith("s") ? normalized.slice(0, -1) : normalized;
+  if (stripped === "auth" || stripped === "authorization") return true;
   for (const f of CREDENTIAL_FRAGMENTS) {
-    let idx = normalized.indexOf(f);
-    while (idx !== -1) {
-      const rest = normalized.slice(idx + f.length);
-      if (rest === "" || CREDENTIAL_QUALIFIERS.some((q) => rest.startsWith(q))) return true;
-      idx = normalized.indexOf(f, idx + 1);
-    }
+    if (stripped === f || stripped.endsWith(f)) return true;
+    if (CREDENTIAL_QUALIFIERS.some((q) => stripped.includes(f + q))) return true;
   }
   return false;
 }

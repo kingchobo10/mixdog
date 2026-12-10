@@ -982,7 +982,7 @@ check3("R3-65", "T6a 정적 검사: 비-lead effort가 다르면 FAIL. 통과하
 check3("R3-66", "봇 생성은 cap이 1 이상 정수여야 하고, 목표가 없으면 throw한다.", "cap 0/1 + 목표 없음", "createBot 3회 + splitGoal('')", () => {
   throws(() => O.createBot({ goal: "g", maxConcurrentChildSessions: 0 }), /positive integer/);
   eq(O.createBot({ goal: "g", maxConcurrentChildSessions: 1 }).maxConcurrentChildSessions, 1);
-  throws(() => O.splitGoal(""), /required/);
+  throws(() => O.splitGoal(""), /non-empty string/);
   return "cap 0 throw, cap 1 통과, 빈 목표 throw";
 });
 check3("R3-67", "동시 상한은 running만 제한한다. 체인 head만 running에 들어간다.", "10개 병렬 cap 2 / 체인 2개 cap 1", "enqueueChildSessions 2회", () => {
