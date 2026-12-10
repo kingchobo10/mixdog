@@ -55,21 +55,45 @@ export function acquireLock(dataDir = defaultDataDir()) {
     try { unlinkSync(path); } catch { /* already removed */ }
     throw err;
   }
-  return { path, fd };
+  return { path, fd, released: false, closed: false };
 }
 
 export function releaseLock(lock) {
   if (!lock) return;
-  try {
-    closeSync(lock.fd);
-  } catch {
-    // Already closed; still try to remove the file.
+  // Gap-fix 2026-12-10 (DeepSeek + review rounds 2-3): a non-object lock
+  // (e.g. a string) used to silently no-op and leave the lock file behind.
+  // Wrong-typed handles throw TypeError. null and double release stay
+  // allowed (R3-32). Two flags: `released` (lock file gone) for early
+  // return, `closed` (fd close attempted once) so a retry after a failed
+  // unlink never touches the fd again — no fd-reuse hazard from double
+  // close. Falsy non-null values (""/0/false) still early-return like
+  // null, as before. Release is best-effort by design (F1: a stale lock
+  // file is removed by hand); a failed unlink leaves released=false so a
+  // later release can retry, and the caller is not told — the fail-safe
+  // direction is a stale lock that blocks writers, not a silent overwrite.
+  if (typeof lock !== "object" || !("fd" in lock) || !("path" in lock)) {
+    throw new TypeError("lock must be an object with fd and path");
   }
+  if (lock.released) return;
+  if (!lock.closed) {
+    try {
+      closeSync(lock.fd);
+      lock.closed = true;
+    } catch (err) {
+      // EBADF means the fd is already invalid — treat as closed. Any other
+      // (transient) close error leaves closed=false so a retry can try
+      // again instead of leaking the fd (DeepSeek review round 4).
+      if (err && err.code === "EBADF") lock.closed = true;
+    }
+  }
+  let removed = false;
   try {
     unlinkSync(lock.path);
-  } catch {
-    // Already removed; releasing is idempotent.
+    removed = true;
+  } catch (err) {
+    removed = err && err.code === "ENOENT";
   }
+  if (removed) lock.released = true;
 }
 
 export function isLocked(dataDir = defaultDataDir()) {

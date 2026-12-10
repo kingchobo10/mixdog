@@ -150,12 +150,44 @@ export function assertNoPostgres(config) {
 // (exact match, case-insensitive, recursive) — a prose VALUE mentioning
 // "token" (e.g. notes: "no token here") is NOT a credential and must not
 // fail (DeepSeek review #1, verified by execution).
-const CREDENTIAL_KEYS = ["api_key", "apikey", "secret", "token", "password"];
+// Credential-key fragments: a key NAME containing one of these is a
+// credential key. Matching rule (gap-fix 2026-12-10, revised after DeepSeek
+// review of the first includes() version): normalize the leaf (lowercase,
+// strip separators), then throw if a fragment occurs at the END of the name
+// or is immediately followed by a credential qualifier (key/value/hash).
+// This catches apiToken, secretKey, tokenValue, passwordHash, accessToken,
+// refresh_token — while allowing non-credential compounds such as
+// max_tokens, tokenizer, token_budget, token_type, password_policy,
+// passwordless, secret_arn. Bare includes() was rejected: it false-positives
+// on max_tokens/tokenizer. Only key names are checked; prose VALUES
+// mentioning "token" are still allowed (see exhaustive R3).
+// Known limitation (documented, not chased): this is a heuristic guard,
+// not a secret scanner. It does not cover privateKey/accessKey/signingKey/
+// passwd/pwd/jwt/cookie/sessionId, plural forms (apiKeys/tokens/secrets),
+// or *Algorithm/*Type/*Id metadata keys. None of those appear as MuseBot
+// config keys in this repo (verified 2026-12-10 by grep), and expanding the
+// list further trades new misses for new false positives — see the
+// includes() rejection above. Revisit only with evidence of a real key.
+const CREDENTIAL_FRAGMENTS = ["apikey", "secret", "token", "password"];
+const CREDENTIAL_QUALIFIERS = ["key", "value", "hash"];
+
+function isCredentialKey(leaf) {
+  const normalized = leaf.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const f of CREDENTIAL_FRAGMENTS) {
+    let idx = normalized.indexOf(f);
+    while (idx !== -1) {
+      const rest = normalized.slice(idx + f.length);
+      if (rest === "" || CREDENTIAL_QUALIFIERS.some((q) => rest.startsWith(q))) return true;
+      idx = normalized.indexOf(f, idx + 1);
+    }
+  }
+  return false;
+}
 
 export function assertNoCredentialInConfig(config) {
   for (const [key] of collectEntries(config || {})) {
     const leaf = key.split(".").pop().toLowerCase();
-    if (CREDENTIAL_KEYS.includes(leaf)) {
+    if (isCredentialKey(leaf)) {
       throw new Error(`config must not contain credentials (${leaf})`);
     }
   }
