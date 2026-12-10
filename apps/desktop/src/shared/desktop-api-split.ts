@@ -275,6 +275,7 @@ export const DIRECT_KEYS = {
 export const HOST_KEYS = {
   electron: [
     'routeAutoEffort',
+    'musebot',
     'requestLinuxInputAccess',
     'computerReadiness',
     'approvePcAccess',
