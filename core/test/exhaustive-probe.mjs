@@ -519,7 +519,7 @@ check("L04", "manifest: no deviceId면 manifest 스킵 알림 문구 — profile
   const msg = "mixdog: musebot manifest skipped: no deviceId in ~/.musebot/settings.json (login first)";
   ok(msg.includes("musebot manifest skipped: no deviceId"));
 });
-check("L05", "플러그인 보존: MuseBot은 플러그인이 아님, 15개 core 파일에 개입 패턴 0개", () => {
+check("L05", "플러그인 보존: MuseBot은 플러그인이 아님, 16개 core 파일에 개입 패턴 0개", () => {
   eq(PP.MUSEBOT_IS_PLUGIN, false); eq(PP.PLUGIN_SYSTEM_TOUCHED, false);
   const dir = new URL("..", import.meta.url);
   const sources = {};
@@ -1516,11 +1516,11 @@ check4("R4-56", "재시도: 실패가 없으면 빈 목록이어야 한다.", "�
   eq(O.retryFailedOnly([{ id: "1", status: "done" }, { id: "2", status: "working" }]).length, 0);
   return "재시도 대상 0개";
 });
-check4("R4-57", "자식 기록: 5개 상태가 전부 유효한 기록이어야 한다.", "자식 상태 5종", "childSessionRecord 5회", () => {
-  for (const st of ["planned", "working", "reviewing", "done", "failed"]) {
+check4("R4-57", "자식 기록: 6개 상태가 전부 유효한 기록이어야 한다.", "자식 상태 6종", "childSessionRecord 6회", () => {
+  for (const st of ["planned", "working", "reviewing", "blocked-needs-you", "done", "failed"]) {
     eq(O.childSessionRecord({ title: "t", status: st }).status, st);
   }
-  return "상태 5종 전부 기록 가능";
+  return "상태 6종 전부 기록 가능";
 });
 check4("R4-58", "자식 모니터: 실패한 자식만 failed 목록에 따로 담겨야 한다.", "자식 모니터 실패 분리", "monitorChildSessions(done/failed/failed)", () => {
   const mon = MN.monitorChildSessions([

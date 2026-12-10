@@ -131,7 +131,7 @@ ok("W7 monitor executes/writes nothing: snapshot frozen, inputs unchanged, no ex
   if (bad.length) throw new Error(`monitor exports suspicious names: ${bad.join(",")}`);
   eq(bot.status, "active", "bot input unchanged");
 });
-ok("W8 plugin system untouched across all 15 core files", () => {
+ok("W8 plugin system untouched across all 16 core files", () => {
   const fs = {};
   for (const f of PL.CORE_FILE_LIST) fs[f] = readFileSync(`${CORE}/${f}`, "utf8");
   noThrow(() => PL.assertPluginSystemUntouched(fs), "plugin untouched");

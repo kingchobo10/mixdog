@@ -12,6 +12,7 @@
 // visible, not silent.
 
 import { randomUUID } from "node:crypto";
+import { SESSION_STATES, assertTransitionSession } from "./status-vocabulary.js";
 
 export const DEFAULT_MAX_CONCURRENT_CHILD_SESSIONS = 4;
 
@@ -163,8 +164,19 @@ export function advanceAfterMerge(bot, { prUrl, nextGoal = null }) {
 }
 
 // One child session's display record: status, PR link, test result.
+// Statuses are owned by core/status-vocabulary.js (batch A): six states,
+// including "blocked-needs-you" — a child blocked by a Needs You decision
+// can now be represented (B-8 fix; it used to throw "unknown child status").
 export function childSessionRecord({ id, title, status, prUrl = null, testResult = null }) {
-  const allowed = ["planned", "working", "reviewing", "done", "failed"];
-  if (!allowed.includes(status)) throw new Error(`unknown child status: ${status}`);
+  if (!SESSION_STATES.includes(status)) throw new Error(`unknown child status: ${status}`);
   return { id: id ?? randomUUID(), title, status, prUrl, testResult };
+}
+
+// Single-owner compare-and-set transition (batch A): the record's current
+// status is the source; a mismatch or an illegal edge is rejected, never
+// silently coerced. Terminals (done|failed) have no outgoing transitions.
+export function transitionChildSession(record, nextStatus) {
+  if (!record || typeof record !== "object") throw new Error("a child session record is required");
+  assertTransitionSession(record.status, nextStatus);
+  return { ...record, status: nextStatus };
 }

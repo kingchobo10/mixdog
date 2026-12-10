@@ -4,6 +4,7 @@
 // Idempotency: the same command id must not run twice.
 
 import { randomUUID } from "node:crypto";
+import { COMMAND_STATES, assertTransitionCommand } from "./status-vocabulary.js";
 
 export function createCommand({ accountId, deviceId, text, origin = "phone-muse" }) {
   if (!accountId || !deviceId || !text) {
@@ -34,9 +35,19 @@ export function routeCommand(command, devices) {
 }
 
 export function markCommand(command, status) {
-  const allowed = ["queued", "running", "done", "failed", "blocked-needs-you"];
-  if (!allowed.includes(status)) throw new Error(`unknown status: ${status}`);
+  if (!COMMAND_STATES.includes(status)) throw new Error(`unknown status: ${status}`);
   return { ...command, status };
+}
+
+// Single-owner compare-and-set transition (batch A): validates the
+// command's current status as the source. Terminals (done|failed) have
+// no outgoing transitions. Use this instead of markCommand when the
+// caller is advancing a live command; markCommand stays as the
+// membership-validated setter for record construction.
+export function transitionCommand(command, nextStatus) {
+  if (!command || typeof command !== "object") throw new Error("a command is required");
+  assertTransitionCommand(command.status, nextStatus);
+  return { ...command, status: nextStatus };
 }
 
 // Idempotency registry: a command id already seen is a duplicate and must

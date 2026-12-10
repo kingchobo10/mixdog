@@ -12,6 +12,24 @@ export interface LoginWindow {
   state: LoginWindowState;
   shownAt: string | null;
   failedReason: string | null;
+  attemptEpoch: number;
+}
+
+export interface LoginAttempt {
+  epoch: number;
+  origin: string;
+  state: string;
+  nonce: string;
+  codeVerifier: string;
+  codeChallenge: string;
+  codeChallengeMethod: "S256";
+  createdAt: string;
+}
+
+export interface LoginCommitStep {
+  name: string;
+  do: () => void;
+  undo?: () => void;
 }
 
 export interface LoginSession {
@@ -50,5 +68,14 @@ export function createLoginSession(args: {
   platform: string;
 }): LoginSession;
 export function markLoginFailed(window: LoginWindow, reason: string): LoginWindow;
+export function markLoggedIn(window: LoginWindow): LoginWindow;
+export function resetLoginWindow(window: LoginWindow): LoginWindow;
+export function logoutLoginWindow(window: LoginWindow): LoginWindow;
+export function createLoginAttempt(args: { epoch: number; origin: string }): LoginAttempt;
+export function validateLoginCallback(
+  attempt: LoginAttempt,
+  args: { epoch: number; code: string; state: string; origin: string },
+): { code: string };
+export function commitLoginSteps(steps: LoginCommitStep[]): boolean;
 export function markMixdogMerged(session: LoginSession, manifest: CapabilityManifest): LoginSession;
 export function assertLoginClean(session: unknown): boolean;
