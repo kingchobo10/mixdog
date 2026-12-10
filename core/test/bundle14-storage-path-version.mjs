@@ -74,7 +74,7 @@ probe("S14", "bridge DDL has commands/results/tool_data/nonces", () => assert(MU
 
 // readMuseBotCounts (3)
 probe("S15", "counts open needs-you items", () => {
-  const c = readMuseBotCounts({ inbox: { items: [{ status: "open" }, { status: "decided" }, { status: "open" }] }, queue: {}, bridgeStatus: "up" });
+  const c = readMuseBotCounts({ inbox: { items: [{ status: "open" }, { status: "resolved" }, { status: "open" }] }, queue: {}, bridgeStatus: "up" });
   eq(c.needsYouOpen, 2);
 });
 probe("S16", "counts queue waiting/running/failed", () => {

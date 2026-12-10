@@ -72,11 +72,11 @@ function loginWindowIn(state) {
 }
 
 // A-01
-check("A-01", "vocabulary: 6 session / 5 command / 4 needs-you / 4 terminal states", () => {
+check("A-01", "vocabulary: 6 session / 6 command / 4 needs-you / 5 terminal states", () => {
   eq(SESSION_STATES.length, 6);
-  eq(COMMAND_STATES.length, 5);
+  eq(COMMAND_STATES.length, 6);
   eq(NEEDS_YOU_STATES.length, 4);
-  eq(TERMINAL_STATES.length, 4);
+  eq(TERMINAL_STATES.length, 5);
   eq(BLOCKED_NEEDS_YOU, "blocked-needs-you");
   eq(SESSION_STATES.includes("blocked-needs-you"), true);
   eq(COMMAND_STATES.includes("blocked-needs-you"), true);
@@ -135,20 +135,24 @@ check("A-06", "decide() rejects the PR kind (B-16 fix)", () => {
 });
 
 // A-07
-check("A-07", "decide() sets decided (non-PR); decidePr is open-only, merged|closed terminals", () => {
+check("A-07", "decide() sets resolved + resolution (non-PR); decidePr is open-only, resolved + merge/close resolution", () => {
   let ib = createInbox();
   ib = addItem(ib, "decisions", { id: "d1" });
   ib = addItem(ib, "pr-review-merge", { id: "p1" });
   ib = decide(ib, "decisions", "d1", "yes");
-  eq(ib.decisions[0].status, "decided");
+  eq(ib.decisions[0].status, "resolved");
+  eq(ib.decisions[0].resolution, "yes");
+  eq(ib.decisions[0].choice, "yes");
   ib = decidePr(ib, "p1", "merge");
-  eq(ib["pr-review-merge"][0].status, "merged");
+  eq(ib["pr-review-merge"][0].status, "resolved");
+  eq(ib["pr-review-merge"][0].resolution, "merge");
   throws(() => decidePr(ib, "p1", "close"), "cannot be closed");
   throws(() => decidePr(ib, "p1", "merge"), "already decided");
   let ib2 = createInbox();
   ib2 = addItem(ib2, "pr-review-merge", { id: "p1" });
   ib2 = decidePr(ib2, "p1", "close");
-  eq(ib2["pr-review-merge"][0].status, "closed");
+  eq(ib2["pr-review-merge"][0].status, "resolved");
+  eq(ib2["pr-review-merge"][0].resolution, "close");
   throws(() => decidePr(ib2, "p1", "merge"), "already decided");
 });
 

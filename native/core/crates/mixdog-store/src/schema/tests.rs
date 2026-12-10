@@ -452,7 +452,7 @@ fn plan(conn: &Connection, sql: &str) -> String {
 
 #[test]
 fn ddl_has_no_carriage_returns() {
-    for ddl in [INDEX_DDL, STATE_DDL, LEDGER_V2_BASE, LEDGER_V2_DEV, LEDGER_DROP_DEV, LEDGER_V3_DELTA] {
+    for ddl in [INDEX_DDL, STATE_DDL, MUSEBOT_DECOMPOSE_DDL, LEDGER_V2_BASE, LEDGER_V2_DEV, LEDGER_DROP_DEV, LEDGER_V3_DELTA] {
         assert!(!ddl.contains('\r'));
     }
 }
@@ -613,6 +613,10 @@ fn state_ddl_creates_the_core_state() {
     assert_eq!(
         tables,
         [
+            "child_sessions",
+            "commands",
+            "goal_plans",
+            "goals",
             "meta",
             "musebot_bot_model_selection",
             "musebot_bots",
@@ -628,12 +632,45 @@ fn state_ddl_creates_the_core_state() {
             "musebot_schedules",
             "musebot_task_model_selection",
             "musebot_undo_tokens",
+            "needs_you_decisions",
             "op_watermarks",
             "ops",
+            "pieces",
             "projects",
-            "rooms"
+            "rooms",
+            "tracks"
         ]
     );
+}
+
+/// The v20 decomposition DDL (Track C) creates its 7 tables, the
+/// one-open-decision-per-command partial unique index and the command
+/// transition-guard trigger, and the guard rejects a blocked-needs-you
+/// command going straight to done.
+#[test]
+fn decompose_ddl_creates_tables_index_trigger_and_guard() {
+    let conn = Connection::open_in_memory().expect("open");
+    conn.execute_batch(MUSEBOT_DECOMPOSE_DDL).expect("decompose ddl");
+    let tables: Vec<String> = objects(&conn).into_iter().filter(|(t, _, _)| t == "table").map(|(_, name, _)| name).collect();
+    assert_eq!(
+        tables,
+        ["child_sessions", "commands", "goal_plans", "goals", "needs_you_decisions", "pieces", "tracks"]
+    );
+    let names: Vec<String> = objects(&conn).into_iter().map(|(_, name, _)| name).collect();
+    assert!(names.contains(&"one_open_decision_per_command".to_owned()), "partial unique index");
+    assert!(names.contains(&"commands_transition_guard_trg".to_owned()), "transition trigger");
+    conn.execute("INSERT INTO goals (id, status) VALUES ('g1', 'active')", []).expect("goal");
+    conn.execute("INSERT INTO tracks (id, goal_id, status) VALUES ('t1', 'g1', 'active')", []).expect("track");
+    conn.execute(
+        "INSERT INTO commands (id, track_id, goal_id, attempt_no, state) VALUES ('c1', 't1', 'g1', 1, 'blocked-needs-you')",
+        [],
+    )
+    .expect("blocked command");
+    let blocked_to_done = conn.execute(
+        "UPDATE commands SET state = 'done', finished_at = '2026-12-11T00:00:00.000Z' WHERE id = 'c1'",
+        [],
+    );
+    assert!(blocked_to_done.is_err(), "blocked-needs-you -> done must be rejected by the trigger");
 }
 
 /// A `user_version` 1 core state file (the frozen v1 DDL, a row written) opens as version 2 with its rows intact and the new

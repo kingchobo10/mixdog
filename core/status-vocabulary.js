@@ -11,16 +11,18 @@
 // desktop renderer through core/muse-login.js.
 //
 // Transition tables (agreed 2026-12-11, Heretic-high + A-high, no
-// objections). Terminals are done|failed|merged|closed — nothing leaves
-// a terminal state.
+// objections; COMMAND oracle re-agreed 2026-12-11 in the cross-track
+// debate (a) as 36/10/26 after adding 'cancelled' — the SQL v20 oracle
+// and the JS caseloop oracle are now the same table). Terminals are
+// done|failed|cancelled|resolved|expired — nothing leaves a terminal state.
 //   session: planned -> working -> reviewing -> done|failed;
 //            working -> blocked-needs-you -> working;
 //            reviewing -> blocked-needs-you -> reviewing;
-//   command: queued -> running -> done|failed;
+//   command: queued -> running -> done|failed|cancelled;
 //            running -> blocked-needs-you -> running;
-//            blocked-needs-you -> failed;
-//   PR:      open -> merged|closed (decidePr single path only).
-//   needs-you (non-PR): open -> decided.
+//            blocked-needs-you -> failed|cancelled;
+//   needs-you: open -> resolved|cancelled|expired (resolution carries
+//     the decision value; PR merge/close are resolutions, not states).
 // Single-owner + compare-and-set: a transition function takes the
 // current record and validates its source state; a mismatch is rejected,
 // never silently coerced.
@@ -42,11 +44,18 @@ export const COMMAND_STATES = [
   "blocked-needs-you",
   "done",
   "failed",
+  "cancelled",
 ];
 
-export const NEEDS_YOU_STATES = ["open", "decided", "merged", "closed"];
+// Cross-track decision (b): one needs-you vocabulary everywhere — the
+// SQL v20 set. 'decided'/'merged'/'closed' are gone as statuses: a
+// decision ends at 'resolved' with the outcome in 'resolution'
+// (approve/continue/approve-and-complete/deny/cancel, or PR
+// merge/close); 'cancelled' is a withdrawn request; 'expired' is TTL
+// expiry (created_at + NEEDS_YOU_TTL_SECONDS, core/decompose.js).
+export const NEEDS_YOU_STATES = ["open", "resolved", "cancelled", "expired"];
 
-export const TERMINAL_STATES = ["done", "failed", "merged", "closed"];
+export const TERMINAL_STATES = ["done", "failed", "cancelled", "resolved", "expired"];
 
 export const SESSION_TRANSITIONS = {
   planned: ["working", "failed"],
@@ -58,13 +67,17 @@ export const SESSION_TRANSITIONS = {
 };
 
 export const COMMAND_TRANSITIONS = {
-  queued: ["running", "failed"],
-  running: ["done", "failed", "blocked-needs-you"],
-  "blocked-needs-you": ["running", "failed"],
+  queued: ["running", "failed", "cancelled"],
+  running: ["done", "failed", "blocked-needs-you", "cancelled"],
+  "blocked-needs-you": ["running", "failed", "cancelled"],
   done: [],
   failed: [],
+  cancelled: [],
 };
 
+// PR outcomes are resolutions under status 'resolved', not states:
+// open -> resolved (resolution 'merge' | 'close'). Kept as a table so
+// callers that still name PR outcomes can validate them.
 export const PR_TRANSITIONS = {
   open: ["merged", "closed"],
   merged: [],

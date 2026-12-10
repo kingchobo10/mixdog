@@ -8,7 +8,7 @@
 //       PC-ONLY 항목은 이 파일에 없다 (README 미완료 목록 참조).
 //
 // 게이트 (정정 2026-12-10 반영):
-//   G0 기준 커밋 4f516f0e. G1 원본 diff 존재(수정 지점 3종만).
+//   G0 기준 커밋 205f5580. G1 원본 diff 존재(수정 지점 3종만).
 //   G2 설치하면 바로 ON, 통합 지점 3개가 즉시 동작.
 //   G3 ON 상태에서도 기존 메뉴·명령·저장 경로 무변경.
 //   OFF 상태 테스트는 없다. OFF를 기본으로 두는 코드는 없다.
@@ -124,11 +124,11 @@ function assertThrows(fn, needle) {
 }
 
 // ---------------------------------------------------------------- G0–G3
-run("G0", "기준 커밋 4f516f0e + 설치 시 검증", () => {
-  assert(BASE_COMMIT === "4f516f0e", `BASE_COMMIT=${BASE_COMMIT}`);
-  assert(assertBaseline("4f516f0e") === true, "baseline check passes");
+run("G0", "기준 커밋 205f5580 + 설치 시 검증", () => {
+  assert(BASE_COMMIT === "205f5580", `BASE_COMMIT=${BASE_COMMIT}`);
+  assert(assertBaseline("205f5580") === true, "baseline check passes");
   assertThrows(() => assertBaseline("deadbeef"), "baseline mismatch");
-  return "BASE_COMMIT=4f516f0e (v1.5.4), wrong commit rejected";
+  return "BASE_COMMIT=205f5580 (bundle 1-4 base), wrong commit rejected";
 });
 
 run("G1", "원본 diff 존재 — 수정 지점 3종 패치 문서", () => {
@@ -401,7 +401,7 @@ run("C6", "순차 체인 헤드만 running — 같은 파일 동시 실행 없�
 run("N1", "Decisions 1회 클릭", () => {
   let inbox = addItem(createInbox(), "decisions", { id: "d1", text: "pick A or B" });
   inbox = decide(inbox, "decisions", "d1", "A");
-  assert(inbox.decisions[0].status === "decided" && inbox.decisions[0].choice === "A", "decided");
+  assert(inbox.decisions[0].status === "resolved" && inbox.decisions[0].choice === "A", "resolved");
   assertThrows(() => decide(inbox, "decisions", "d1", "B"), "already decided");
   assertThrows(() => decide(inbox, "decisions", "nope", "A"), "no such item");
   assertThrows(() => decide(createInbox(), "decisions", "d1", {}), "non-empty string or boolean");
@@ -411,13 +411,15 @@ run("N1", "Decisions 1회 클릭", () => {
 run("N2", "PR 머지/닫기 반영", () => {
   let inbox = addItem(createInbox(), "pr-review-merge", { id: "p1", text: "PR #1" });
   inbox = decidePr(inbox, "p1", "merge");
-  assert(inbox["pr-review-merge"][0].choice === "merge", "merged");
-  assert(inbox["pr-review-merge"][0].status === "merged", "status is merged, not decided");
+  assert(inbox["pr-review-merge"][0].choice === "merge", "choice merge");
+  assert(inbox["pr-review-merge"][0].status === "resolved", "status is resolved + resolution merge, not decided");
+  assert(inbox["pr-review-merge"][0].resolution === "merge", "resolution merge");
   assertThrows(() => decidePr(inbox, "p1", "close"), "a merged PR cannot be closed");
   let inbox2 = addItem(createInbox(), "pr-review-merge", { id: "p2", text: "PR #2" });
   inbox2 = decidePr(inbox2, "p2", "close");
-  assert(inbox2["pr-review-merge"][0].choice === "close", "closed");
-  assert(inbox2["pr-review-merge"][0].status === "closed", "status is closed");
+  assert(inbox2["pr-review-merge"][0].choice === "close", "choice close");
+  assert(inbox2["pr-review-merge"][0].status === "resolved", "status is resolved + resolution close");
+  assert(inbox2["pr-review-merge"][0].resolution === "close", "resolution close");
   return "merge/close recorded with real statuses";
 });
 
@@ -434,7 +436,7 @@ run("N3", "Permission 허용/거부", () => {
 run("N4", "Reports 읽음 처리", () => {
   let inbox = addItem(createInbox(), "reports-fyis", { id: "r1", text: "weekly report" });
   inbox = markReportRead(inbox, "r1");
-  assert(inbox["reports-fyis"][0].status === "decided", "read");
+  assert(inbox["reports-fyis"][0].status === "resolved", "read");
   return "report marked read";
 });
 

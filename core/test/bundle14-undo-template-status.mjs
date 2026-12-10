@@ -94,10 +94,10 @@ probe("U15", "getBot missing returns null", () => eq(getBot([], "nope"), null));
 probe("U16", "assertBotExists throws on missing", () => throws(() => assertBotExists([], "nope"), /no bot with id/));
 
 // Needs You decisions (4)
-probe("U17", "decide sets decided + choice", () => {
+probe("U17", "decide sets resolved + resolution + choice alias", () => {
   let inbox = addItem(createInbox(), "decisions", { id: "i1", title: "t" });
   inbox = decide(inbox, "decisions", "i1", "approve");
-  eq(inbox.decisions[0].status, "decided"); eq(inbox.decisions[0].choice, "approve");
+  eq(inbox.decisions[0].status, "resolved"); eq(inbox.decisions[0].resolution, "approve"); eq(inbox.decisions[0].choice, "approve");
 });
 probe("U18", "double decide throws", () => {
   let inbox = addItem(createInbox(), "decisions", { id: "i1", title: "t" });
@@ -108,7 +108,8 @@ probe("U19", "PR items rejected by decide, go through decidePr", () => {
   let inbox = addItem(createInbox(), "pr-review-merge", { id: "p1", title: "pr" });
   throws(() => decide(inbox, "pr-review-merge", "p1", "merge"), /decidePr/);
   inbox = decidePr(inbox, "p1", "merge");
-  eq(inbox["pr-review-merge"][0].status, "merged");
+  eq(inbox["pr-review-merge"][0].status, "resolved");
+  eq(inbox["pr-review-merge"][0].resolution, "merge");
 });
 probe("U20", "openItems only returns open", () => {
   let inbox = addItem(createInbox(), "decisions", { id: "i1", title: "t" });
@@ -120,7 +121,7 @@ probe("U20", "openItems only returns open", () => {
 // Status vocabulary (4)
 probe("U21", "session states include blocked-needs-you", () => assert(SESSION_STATES.includes("blocked-needs-you")));
 probe("U22", "command states cover queued..failed", () => assert(COMMAND_STATES.includes("queued") && COMMAND_STATES.includes("failed")));
-probe("U23", "needs-you states cover merged/closed", () => assert(NEEDS_YOU_STATES.includes("merged") && NEEDS_YOU_STATES.includes("closed")));
+probe("U23", "needs-you states cover resolved/cancelled/expired", () => assert(NEEDS_YOU_STATES.includes("resolved") && NEEDS_YOU_STATES.includes("cancelled") && NEEDS_YOU_STATES.includes("expired")));
 probe("U24", "illegal command transition throws", () => throws(() => assertTransitionCommand("done", "running"), /illegal|no outgoing|transition/));
 
 console.log(JSON.stringify({ pass, fail, total: pass + fail, failures }, null, 2));

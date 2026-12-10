@@ -66,6 +66,10 @@ function isDeepFrozen(value, seen = new Set()) {
 // 합이 불일치한다). 항목의 status가 없으면 FAIL이다 — 참조 동일성으로
 // running/queued 소속을 추측하지 않는다 (DeepSeek 모니터 리뷰 #1:
 // 별도 객체로 주면 매칭이 실패해 대기 항목이 working으로 오판됐다).
+// 빈 배열은 "없음"으로 본다 (R3-48, 의도된 규칙): { items, running: [],
+// queued: [] }는 items 형태이며 throw하지 않는다. B-12는 이 점을
+// 지적했지만, 빈 배열을 "있음"으로 바꾸면 R3-48이 정한 의도와
+// 어긋나므로 동작은 바꾸지 않고 규칙을 여기에 명시한다.
 // 로그는 "기록"이다 — 모니터는 로그를 쓰지 않고 읽어서 집계만 한다.
 export function monitorWorkQueue(queue) {
   if (queue == null || typeof queue !== "object") {
@@ -126,7 +130,9 @@ export function monitorChildSessions(sessions) {
 
 // ---------------------------------------------------------------- CI
 // CI 실행 기록 형태: { id, status, prUrl?, startedAt?, finishedAt? }.
-// status는 CI_RUN_STATUSES 6개 중 하나만 허용한다.
+// status는 CI_RUN_STATUSES 5개 중 하나만 허용한다 (B-9 fix: the old
+// comment said 6, the list has 5 — queued, running, passed, failed,
+// cancelled).
 // MuseBot은 CI를 실행하지 않는다 — 기록을 읽어서 상태를 보여줄 뿐이다.
 // "읽는다"의 정확한 의미: 이 함수는 호출자가 넘긴 CI 실행 기록 배열
 // (caller-supplied CI run records, PR/exec 결과 기록)을 받아서 집계할
