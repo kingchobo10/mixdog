@@ -6,6 +6,7 @@ import { createBrowserTextureBridge } from './browser-texture';
 import { installCorePort } from './core-port';
 import { createHostApi } from './host-api';
 import { installLocalStorageLink } from './local-storage-link';
+import { createMuseBotBridge } from './musebot';
 
 installLocalStorageLink(ipcRenderer);
 
@@ -76,6 +77,7 @@ contextBridge.exposeInMainWorld(
   'mixdogDesktopHost',
   Object.freeze({
     ...host,
+    musebot: createMuseBotBridge({ invokeIpc, subscribeIpc }),
     ...(bootContext ? { bootContext } : {}),
     ...(connection ? { connection } : {}),
   })
