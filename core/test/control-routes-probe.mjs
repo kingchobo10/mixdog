@@ -110,7 +110,7 @@ check("R4-09", "IPC: ipc-musebot.ts가 스테이징에 없음 (핸들러 실행 
 check("R4-10", "IPC: getOrCreateMusebotDeviceId가 스테이징 JS에 없음", () => {
   const all = Object.values(coreSources()).join("\n");
   if (/getOrCreateMusebotDeviceId/.test(all)) throw new Error("function unexpectedly present");
-  defer("스테이징 15개 core 파일에 getOrCreateMusebotDeviceId 없음 — MERGE-STATUS.md: ipc-musebot.ts 확장 예정 항목. PC에서만 확인 가능");
+  defer("스테이징 16개 core 파일에 getOrCreateMusebotDeviceId 없음 — MERGE-STATUS.md: ipc-musebot.ts 확장 예정 항목. PC에서만 확인 가능");
 });
 check("R4-11", "IPC: 세션 사이드바 배선(openMuseBotView)이 스테이징에 없음", () => {
   const all = Object.values(coreSources()).join("\n");
@@ -579,11 +579,11 @@ check("R4-72", "모니터: 락을 잡지 않음 (쓰기 경로 없음)", () => {
 });
 
 // ---------- 10. 플러그인 루트 ----------
-check("R4-73", "플러그인: 15개 core 파일에 개입 패턴 0개", () => {
+check("R4-73", "플러그인: 17개 core 파일에 개입 패턴 0개", () => {
   const sources = coreSources();
-  eq(Object.keys(sources).length, 15);
+  eq(Object.keys(sources).length, 17);
   PP.assertPluginSystemUntouched(sources);
-  return "15 core files, 0 forbidden patterns";
+  return "17 core files, 0 forbidden patterns";
 });
 check("R4-74", "플러그인: 파일 누락 시 FAIL", () => {
   const sources = coreSources(); delete sources["monitor.js"];

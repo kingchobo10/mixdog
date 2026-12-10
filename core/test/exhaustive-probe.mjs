@@ -288,8 +288,9 @@ check("F04", "락: 락 파일 권한 0600, 내용에 pid/acquiredAt", () => {
 });
 check("F05", "락 만료: 만료 메커니즘 없음 — 설계상 수동 제거 (좀비 락은 F03처럼 영구 차단)", () => {
   // 의도 확인: 코드에 만료/TTL이 없음. 오래된 락도 busy로 남음.
+  // ("settles" 같은 일반 단어는 TTL이 아니므로 정규식은 TTL 상수/단어만 본다.)
   const src = readFileSync(new URL("../single-writer-lock.js", import.meta.url), "utf8");
-  if (/expir|TTL/i.test(src)) throw new Error("expiry found unexpectedly");
+  if (/expir|TTL(?![a-z])|ttlMs|time-to-live/i.test(src)) throw new Error("expiry found unexpectedly");
   const dir = mkdtempSync(join(tmpdir(), "musebot-lock-"));
   writeFileSync(join(dir, LK.LOCK_FILE_NAME), JSON.stringify({ pid: 1, acquiredAt: "2020-01-01T00:00:00.000Z" }));
   throws(() => LK.acquireLock(dir), /another Mixdog writer/);
@@ -343,8 +344,10 @@ check("H01", "저장: DDL에 musebot_* 테이블 5개, ALTER/DROP 없음", () =>
   for (const t of ST.MUSEBOT_TABLES) ok(ST.MUSEBOT_SQLITE_DDL.includes(`CREATE TABLE IF NOT EXISTS ${t}`), t);
   ok(!/ALTER TABLE|DROP TABLE/i.test(ST.MUSEBOT_SQLITE_DDL), "DDL alters/drops");
 });
-check("H02", "저장: musebotDbPath는 ~/.mixdog/data/mixdog.sqlite", () => {
-  eq(ST.musebotDbPath("/tmp/x"), "/tmp/x/mixdog.sqlite");
+check("H02", "저장: musebotDbPath는 ~/.mixdog/data/state/core.sqlite (B-1 수정: Rust state.rs와 동일)", () => {
+  eq(ST.musebotDbPath("/tmp/x"), "/tmp/x/state/core.sqlite");
+  eq(ST.mixdogDbPath("/tmp/x"), "/tmp/x/state/core.sqlite");
+  ok(!ST.MUSEBOT_SQLITE_DDL.includes("mixdog.sqlite"), "DDL must not mention the old filename");
 });
 check("H03", "저장: Postgres 선택은 throw, prose 언급은 통과, 중첩 storage도 검사", () => {
   throws(() => ST.assertNoPostgres({ storage: "postgres" }), /PostgreSQL/);
@@ -369,8 +372,22 @@ check("H06", "저장: JS 쓰기는 락 경유(withMusebotWrite), 락 없이 쓰�
   const dir = mkdtempSync(join(tmpdir(), "musebot-write-"));
   const v = ST.withMusebotWrite(dir, () => 42); eq(v, 42); eq(LK.isLocked(dir), false);
 });
-check("H07", "저장 user_version 2→3 업그레이드: JS 모듈에 업그레이드 함수 없음 — Rust 측, Gate #34 CI에서 통과로 검증됨 (로컬 미확인)", () => {
-  results.push({ id: "H07", name: "user_version 2→3 업그레이드: JS에 함수 없음, Rust(state_v3_delta.sql) + Gate #34 core-tests 통과로 간접 검증", status: "DEFERRED" });
+check("H07", "저장 user_version: JS는 읽기만, <3이면 MUSEBOT_SCHEMA_TOO_OLD로 실패(3이면 ensure, 버전 불변) — B-10", () => {
+  const fakeDb = (version) => {
+    let v = version;
+    return {
+      get: (sql) => (/user_version/.test(sql) ? { user_version: v } : undefined),
+      exec: (sql) => {
+        if (/PRAGMA\s+user_version\s*=/i.test(sql)) throw new Error("JS must never write user_version");
+        if (/CREATE TABLE/i.test(sql) && sql.includes("musebot_")) return;
+        throw new Error(`unexpected exec: ${sql.slice(0, 60)}`);
+      },
+    };
+  };
+  throws(() => ST.ensureMusebotSchema(fakeDb(2)), /MUSEBOT_SCHEMA_TOO_OLD/);
+  const ok3 = ST.ensureMusebotSchema(fakeDb(3));
+  eq(ok3.userVersion, 3);
+  ok(!ST.MUSEBOT_SQLITE_DDL.includes("user_version ="), "DDL must not set user_version (B-10)");
 });
 check("H08", "저장 WAL 버전 불일치: JS에 검사 함수 없음 — Rust 측, Gate #34 state_set_aside 테스트 통과로 간접 검증 (로컬 미확인)", () => {
   results.push({ id: "H08", name: "WAL 버전 불일치 거부: JS에 함수 없음, Rust + Gate #34 통과로 간접 검증", status: "DEFERRED" });
@@ -519,7 +536,7 @@ check("L04", "manifest: no deviceId면 manifest 스킵 알림 문구 — profile
   const msg = "mixdog: musebot manifest skipped: no deviceId in ~/.musebot/settings.json (login first)";
   ok(msg.includes("musebot manifest skipped: no deviceId"));
 });
-check("L05", "플러그인 보존: MuseBot은 플러그인이 아님, 15개 core 파일에 개입 패턴 0개", () => {
+check("L05", "플러그인 보존: MuseBot은 플러그인이 아님, 16개 core 파일에 개입 패턴 0개", () => {
   eq(PP.MUSEBOT_IS_PLUGIN, false); eq(PP.PLUGIN_SYSTEM_TOUCHED, false);
   const dir = new URL("..", import.meta.url);
   const sources = {};
@@ -1516,11 +1533,11 @@ check4("R4-56", "재시도: 실패가 없으면 빈 목록이어야 한다.", "�
   eq(O.retryFailedOnly([{ id: "1", status: "done" }, { id: "2", status: "working" }]).length, 0);
   return "재시도 대상 0개";
 });
-check4("R4-57", "자식 기록: 5개 상태가 전부 유효한 기록이어야 한다.", "자식 상태 5종", "childSessionRecord 5회", () => {
-  for (const st of ["planned", "working", "reviewing", "done", "failed"]) {
+check4("R4-57", "자식 기록: 6개 상태가 전부 유효한 기록이어야 한다.", "자식 상태 6종", "childSessionRecord 6회", () => {
+  for (const st of ["planned", "working", "reviewing", "blocked-needs-you", "done", "failed"]) {
     eq(O.childSessionRecord({ title: "t", status: st }).status, st);
   }
-  return "상태 5종 전부 기록 가능";
+  return "상태 6종 전부 기록 가능";
 });
 check4("R4-58", "자식 모니터: 실패한 자식만 failed 목록에 따로 담겨야 한다.", "자식 모니터 실패 분리", "monitorChildSessions(done/failed/failed)", () => {
   const mon = MN.monitorChildSessions([
