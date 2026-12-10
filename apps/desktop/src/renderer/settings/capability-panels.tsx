@@ -57,19 +57,27 @@ export { OAuthControl } from './provider-panel';
  * deviceName comes from the real API (getRemoteAccessSettings, in the
  * CapabilityApi pick list: its name/defaultName is the OS hostname);
  * platform from navigator.
- * deviceId is session-scoped here (crypto.randomUUID, stable for this
- * window's lifetime): the renderer has no existing API that serves the
- * persistent ~/.musebot/settings.json id, so the persistent id is served
- * by main (ipc-musebot.ts getOrCreateMusebotDeviceId) and the renderer
- * bridge call for it is the remaining PC follow-up — recorded in
- * MERGE-STATUS.md, not invented here. A session id is never persisted
- * as if it were the stored one.
+ * deviceId is the PERSISTENT id in ~/.musebot/settings.json, served by
+ * main through `musebot:identity` (bundle 1-4) — the old session-scoped
+ * crypto.randomUUID() is gone, so the id is stable across restarts and
+ * the phone Muse routes to the same device every time. A session id is
+ * never persisted as if it were the stored one.
  */
 function MuseBotSettingsPanel({ context }: { context: PanelContext }) {
   const [deviceName, setDeviceName] = useState('this PC');
-  const [deviceId] = useState(() =>
-    typeof globalThis.crypto?.randomUUID === 'function' ? globalThis.crypto.randomUUID() : ''
-  );
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void context.api.musebot
+      ?.identity()
+      .then(({ deviceId: id }) => {
+        if (alive && id) setDeviceId(id);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [context.api]);
   useEffect(() => {
     let alive = true;
     void context.api
