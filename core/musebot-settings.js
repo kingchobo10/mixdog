@@ -43,14 +43,14 @@ export function createDefaultSettings() {
 export function readEnabled(settings) {
   if (settings == null) return true;
   if (settings.enabled === undefined) return true;
-  return settings.enabled === true;
+  return settings.enabled !== false;
 }
 
 // First run: generate a UUID deviceId and return updated settings.
 // Later runs: reuse the stored deviceId. Never touches Mixdog storage.
 export function getOrCreateDeviceId(settings) {
   const base = settings ?? createDefaultSettings();
-  if (typeof base.deviceId === "string" && base.deviceId !== "") {
+  if (typeof base.deviceId === "string" && base.deviceId.trim() !== "") {
     return { deviceId: base.deviceId, settings: { ...base }, isNew: false };
   }
   const deviceId = randomUUID();

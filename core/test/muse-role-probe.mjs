@@ -193,7 +193,7 @@ run("MR-L4", "락 걸린 로그인: raw abort 금지, 설명 문구", () => {
   const r = handleLockedLogin({ deviceId: "dev-1" });
   assert(r.blocked === true && r.message === LOCKED_LOGIN_MESSAGE, "blocked with message");
   assert(r.log.event === "login-blocked-by-lock", "log entry recorded");
-  const w = markLoginFailed(createLoginWindow(), "network down");
+  const w = markLoginFailed(beginAuthentication(showLoginWindow(createLoginWindow())), "network down");
   assert(w.state === "failed" && w.failedReason === "network down", "failure records reason only");
   assertThrows(() => assertLoginClean({ tailscaleUsed: true }), "Tailscale must not be used");
   assertThrows(() => assertLoginClean({ token: "x" }), "must not carry key material");
@@ -215,7 +215,7 @@ run("MR-B1", "뮤즈 지시: 봇 생성 + 목표 분해", () => {
   assert(bot.status === "active" && bot.maxConcurrentChildSessions === 4, "bot active, cap explicit");
   const sub = splitGoal(bot.goal);
   assert(sub.length === 1 && sub[0].status === "planned", "goal splits to planned sub-task");
-  assertThrows(() => createBot({ goal: "" }), "goal is required");
+  assertThrows(() => createBot({ goal: "" }), "goal must be a non-empty string");
   assertThrows(() => createBot({ goal: "x", maxConcurrentChildSessions: 0 }), "positive integer");
   return bot.goal;
 });

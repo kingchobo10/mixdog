@@ -34,7 +34,7 @@ export function createConfig(overrides = {}) {
 }
 
 export function isEnabled(config = DEFAULT_CONFIG) {
-  return config.enabled === true;
+  return config.enabled !== false;
 }
 
 // MuseBot의 역할 — 정정 2026-12-10 (주인님).

@@ -17,6 +17,9 @@ export function createInbox() {
 export function addItem(inbox, kind, item) {
   if (!NEEDS_YOU_KINDS.includes(kind)) throw new Error(`unknown kind: ${kind}`);
   if (!item || !item.id) throw new Error("item needs an id");
+  if (inbox[kind].some((existing) => existing.id === item.id)) {
+    throw new Error(`duplicate item id: ${item.id} (kind: ${kind})`);
+  }
   return { ...inbox, [kind]: [...inbox[kind], { ...item, status: "open" }] };
 }
 

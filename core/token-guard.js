@@ -236,18 +236,36 @@ export function checkLeadRelabel({ claimedRole, claimedLead = false, executingRo
 export function checkProviderConfigBackend({ providerConfigByRole = {}, profile, executingRole, menuSelection = null } = {}) {
   const routes = routesOf(profile);
   for (const [role, backend] of Object.entries(providerConfigByRole)) {
-    const profileBackend = routes[role]?.provider ?? (role === "lead" ? (profile?.leadFallback?.provider ?? null) : null);
-    if (profileBackend == null) {
+    const profileProvider = routes[role]?.provider ?? (role === "lead" ? (profile?.leadFallback?.provider ?? null) : null);
+    if (profileProvider == null) {
       throw new Error(`B2: provider-config for unknown role: ${role}`);
     }
-    if (backend === profileBackend) continue; // 바꾸지 않음 — 통과.
+    // backend 정규화: 문자열이면 provider, 객체면 provider/model.
+    const backendProvider = typeof backend === "string" ? backend : backend?.provider;
+    const backendModel = typeof backend === "object" && backend !== null ? backend.model : undefined;
+    const profileModel = routes[role]?.provider != null ? routes[role]?.model : (role === "lead" ? profile?.leadFallback?.model : undefined);
+    const sameBackend = typeof backend === "string"
+      ? backend === profileProvider
+      : backendProvider === profileProvider && (backendModel == null || backendModel === profileModel);
+    if (sameBackend) continue; // 바꾸지 않음 — 통과.
+    // 리터럴 "lead" 역할: 메뉴 오버라이드(F3, 해당 호출만)가 새 백엔드와
+    // 일치할 때만 허용한다. executingRole이 "lead"일 것을 요구하면 죽은
+    // 경로가 된다 ("lead"는 shipped 역할이 아니라 resolveCallRoute가
+    // 거부한다). 메뉴가 없거나 일치하지 않으면 throw.
+    if (role === "lead" && executingRole == null) {
+      throw new Error("B2: cannot verify lead with null executingRole — lead backend change needs a menu override for this call (role lead)");
+    }
+    if (role === "lead") {
+      const menuMatches = menuSelection != null
+        && menuSelection.provider === backendProvider
+        && (backendModel == null || menuSelection.model === backendModel);
+      if (menuMatches) continue;
+      throw new Error(`B2: lead backend change needs a menu override for this call (role ${role})`);
+    }
     // 백엔드를 바꾸는 경우: lead 역할 + executingRole이 있고 + 메뉴
     // 오버라이드(해당 호출만)가 있을 때만 허용. executingRole이 null이면
     // lead가 누구인지 알 수 없으므로 F3 허용은 없다.
     const isLeadRole = (executingRole != null && role === executingRole) || (role === "lead" && executingRole === "lead");
-    if (role === "lead" && executingRole == null) {
-      throw new Error("B2: cannot verify lead with null executingRole — lead backend change needs a menu override for this call (role lead)");
-    }
     if (isLeadRole && menuSelection != null) continue;
     if (isLeadRole) {
       throw new Error(`B2: lead backend change needs a menu override for this call (role ${role})`);
