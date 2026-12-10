@@ -18,6 +18,9 @@ export const sessionDiffPaneModule = deferredModule(() => import('./SessionDiffP
 export const visualizePaneModule = deferredModule(() => import('./VisualizePane'));
 /** The Ports side view. */
 export const serverPortsPanelModule = deferredModule(() => import('./ServerPortsPanel'));
+/** The MuseBot side view (bundle 1-4): resident bot, Needs You, templates,
+ *  schedules, queue/log, model select. */
+export const musebotPanelModule = deferredModule(() => import('./musebot/MuseBotPanel'));
 /** An agent home thread's Routines side view. */
 export const routinesPaneModule = deferredModule(() => import('./RoutinesPane'));
 /** A group room's panel side view. */
@@ -32,4 +35,5 @@ export const FIRST_SCREEN_DEFERRED_MODULES = Object.freeze({
   'dock-files': paneDockFilesModule,
   'session-diff': sessionDiffPaneModule,
   'server-ports': serverPortsPanelModule,
+  musebot: musebotPanelModule,
 });

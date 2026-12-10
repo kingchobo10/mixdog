@@ -20,6 +20,9 @@ export type WorkbenchSideViewId =
   | 'room'
   /** Server windows only: the server's ports and their forwards to this PC. */
   | 'ports'
+  /** MuseBot (bundle 1-4): resident bot, Needs You, templates, schedules,
+   *  queue/log, model select — the 7 menus live in this view. */
+  | 'musebot'
   /** A sub-agent's conversation opened beside its chat from the Agents
    *  window. Never stored in the layout nor toggled from the strip: the
    *  pane's right groups carry it (paneRightGroupsFor). */
@@ -56,6 +59,7 @@ const ALL_VIEW_IDS: readonly WorkbenchSideViewId[] = [
   'browser',
   'terminal',
   'agents',
+  'musebot',
   'search',
   'source-control',
   'pull-requests',
@@ -68,6 +72,7 @@ const DEFAULT_WORKBENCH_SIDE_VIEW_LAYOUT: WorkbenchSideViewLayout = {
   left: [
     ['sessions'],
     ['agents'],
+    ['musebot'],
     ['schedules'],
     ['projects'],
     ['workflows'],

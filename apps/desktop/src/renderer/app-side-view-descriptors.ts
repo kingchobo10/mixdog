@@ -105,6 +105,9 @@ export function createAppSideViewDescriptors(
     // A group room's panel: members, limits, leave/delete.
     ['room', { id: 'room', label: t('Room info'), tooltip: t('Room info'), icon: Users }],
     ['agents', { id: 'agents', label: t('Bots'), icon: Bot, onPrefetch: () => onPrefetch('agents') }],
+    // MuseBot (bundle 1-4): resident bot + the 7 menus (Needs You, templates,
+    // schedules, queue/log, model select, login, API link).
+    ['musebot', { id: 'musebot', label: t('MuseBot'), icon: Bot, onPrefetch: () => onPrefetch('musebot') }],
     // A sub-agent's conversation beside its chat; opened from an Agents row only.
     ['agent-session', { id: 'agent-session', label: t('Agent session'), icon: Bot }],
     ['search', { id: 'search', label: t('Search'), icon: Search, onPrefetch: () => onPrefetch('search') }],
