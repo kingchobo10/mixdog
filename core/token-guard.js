@@ -102,20 +102,32 @@ export function validateRouteProfile(profile) {
 // executingRole 라우트를 먼저 보면, 자식 역할의 effort가 lead 상한으로
 // 오인된다 (DeepSeek v2 리뷰 #6, 실행 확인). lead effort를 생략했으면
 // 상한은 medium.
+// B-14 fix: the returned cap is validated against EFFORT_ORDER.
+// An unknown effort string used to be returned as-is, so the `>`
+// comparisons in checkMenuEffortFast silently passed
+// (x > undefined is false) for standalone callers that bypass the
+// validation validateRouteProfile provides in the staticCheckExecCall path.
 export function leadEffortCap(profile, executingRole) {
   const routes = routesOf(profile);
-  if (routes.lead && routes.lead.effort !== null && routes.lead.effort !== undefined) return routes.lead.effort;
-  if (routes.lead) return DEFAULT_LEAD_EFFORT_CAP;
-  const execLead = executingRole ? routes[executingRole] : null;
-  if (execLead) {
-    if (execLead.effort !== null && execLead.effort !== undefined) return execLead.effort;
-    return DEFAULT_LEAD_EFFORT_CAP;
+  let cap;
+  if (routes.lead && routes.lead.effort !== null && routes.lead.effort !== undefined) cap = routes.lead.effort;
+  else if (routes.lead) cap = DEFAULT_LEAD_EFFORT_CAP;
+  else {
+    const execLead = executingRole ? routes[executingRole] : null;
+    if (execLead) {
+      if (execLead.effort !== null && execLead.effort !== undefined) cap = execLead.effort;
+      else cap = DEFAULT_LEAD_EFFORT_CAP;
+    } else if (profile.leadFallback) {
+      if (profile.leadFallback.effort !== null && profile.leadFallback.effort !== undefined) cap = profile.leadFallback.effort;
+      else cap = DEFAULT_LEAD_EFFORT_CAP;
+    } else {
+      cap = DEFAULT_LEAD_EFFORT_CAP;
+    }
   }
-  if (profile.leadFallback) {
-    if (profile.leadFallback.effort !== null && profile.leadFallback.effort !== undefined) return profile.leadFallback.effort;
-    return DEFAULT_LEAD_EFFORT_CAP;
+  if (typeof cap !== "string" || !Object.prototype.hasOwnProperty.call(EFFORT_ORDER, cap)) {
+    throw new Error(`T2b: unknown effort: ${String(cap)}`);
   }
-  return DEFAULT_LEAD_EFFORT_CAP;
+  return cap;
 }
 
 // T2/T2b: 메뉴 선택이 effort/fast를 올리거나 바꾸는지 검사.
@@ -249,9 +261,10 @@ export function checkProviderConfigBackend({ providerConfigByRole = {}, profile,
       : backendProvider === profileProvider && (backendModel == null || backendModel === profileModel);
     if (sameBackend) continue; // 바꾸지 않음 — 통과.
     // 리터럴 "lead" 역할: 메뉴 오버라이드(F3, 해당 호출만)가 새 백엔드와
-    // 일치할 때만 허용한다. executingRole이 "lead"일 것을 요구하면 죽은
-    // 경로가 된다 ("lead"는 shipped 역할이 아니라 resolveCallRoute가
-    // 거부한다). 메뉴가 없거나 일치하지 않으면 throw.
+    // 일치할 때만 허용한다. (B-4 fix: "lead"는 이제 resolveCallRoute가
+    // 받는 pseudo-role이라 lead 오버라이드 경로가 guardExecCall에서
+    // 살아 있다. executingRole이 "lead"일 것을 요구해도 더는 죽은
+    // 경로가 되지 않는다.) 메뉴가 없거나 일치하지 않으면 throw.
     if (role === "lead" && executingRole == null) {
       throw new Error("B2: cannot verify lead with null executingRole — lead backend change needs a menu override for this call (role lead)");
     }
@@ -332,10 +345,13 @@ export function staticCheckExecCall(call = {}) {
 // resolveCallRoute(유일한 병합 지점)를 호출한다.
 // 직접 모델 호출(우회)은 이 함수를 거치지 않으므로, 이 함수를 거치지
 // 않은 호출은 T4 위반으로 취급한다 — 호출자는 반드시 이 함수를 쓴다.
+// B-17 fix: the usageLog check runs BEFORE resolveCallRoute (fail fast).
+// It used to run after, so a call missing usageLog still resolved a
+// route first — the fail-fast order was inverted versus the comment's
+// claim that static checks run first.
 export function guardExecCall(call = {}) {
   staticCheckExecCall(call);
   const { menuSelection = null, profile, executingRole = null } = call;
-  const resolved = resolveCallRoute({ menuSelection, profile, executingRole });
   // T4: usage_log 기록 의무 — 명시적 true만 통과한다. 필드 누락
   // (undefined)도 FAIL이다 (DeepSeek v2 리뷰 #4, 실행 확인: 이전
   // 코드는 usageLog===false만 검사해서 누락을 통과시켰다).
@@ -344,6 +360,7 @@ export function guardExecCall(call = {}) {
   if (call.usageLog !== true) {
     throw new Error("T4: exec calls must be recorded in usage_log (usage_log=true가 아니면 FAIL — 누락 포함)");
   }
+  const resolved = resolveCallRoute({ menuSelection, profile, executingRole });
   return {
     ...resolved,
     tokenGuard: "T6a-pass",

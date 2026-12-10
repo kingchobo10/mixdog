@@ -1,12 +1,15 @@
-// Needs You inbox — MuseBot v2.2 (batch A).
+// Needs You inbox — MuseBot v2.2 (batch A) + unified vocabulary (Track C).
 // Four kinds, one click each. Empty means empty; do not hide it.
 //
-// Status vocabulary is owned by core/status-vocabulary.js: non-PR items
-// end at "decided"; PR items end at "merged"|"closed" and go through
-// decidePr only (B-16 fix). decide() rejects the PR kind outright, so
-// the two paths can no longer produce different shapes for one inbox kind.
-
-import { NEEDS_YOU_STATES } from "./status-vocabulary.js";
+// Status vocabulary is owned by core/status-vocabulary.js: every item
+// ends at "resolved" (decision in "resolution"), "cancelled" (request
+// withdrawn) or "expired" (TTL expiry, core/decompose.js) — the SQL v20
+// vocabulary, in the inbox too (cross-track decision (b)). PR items go
+// through decidePr only, whose outcomes are resolutions "merge"/"close"
+// under status "resolved" — never separate "merged"/"closed" states
+// (B-16 fix, kept: the two paths still cannot produce different shapes
+// for one inbox kind). "choice" is kept as a compatibility alias holding
+// the same value as "resolution".
 
 export const NEEDS_YOU_KINDS = [
   "decisions",
@@ -34,7 +37,9 @@ export function addItem(inbox, kind, item) {
 // choice must be a non-empty string or a boolean (DeepSeek review #17:
 // {} / [] / 0 must not be recorded as a decision).
 // PR items are rejected here (batch A): they go through decidePr only,
-// whose terminal states are "merged"|"closed" — never "decided".
+// whose outcomes are resolutions "merge"/"close" under status "resolved".
+// The decision is recorded in "resolution" (the SQL v20 field);
+// "choice" keeps the same value as a compatibility alias.
 export function decide(inbox, kind, itemId, choice) {
   if (!NEEDS_YOU_KINDS.includes(kind)) throw new Error(`unknown kind: ${kind}`);
   if (kind === "pr-review-merge") {
@@ -52,7 +57,7 @@ export function decide(inbox, kind, itemId, choice) {
   return {
     ...inbox,
     [kind]: items.map((i) =>
-      i.id === itemId ? { ...i, status: "decided", choice, decidedAt: new Date().toISOString() } : i
+      i.id === itemId ? { ...i, status: "resolved", choice, resolution: choice, decidedAt: new Date().toISOString() } : i
     ),
   };
 }
@@ -62,25 +67,27 @@ export function decide(inbox, kind, itemId, choice) {
 // verified by execution: the old code set status "decided" for a merge,
 // so the merged-close guard was dead code).
 // Single path (batch A): only from "open"; "already decided" is thrown
-// only on the merged|closed terminals. Outcome is validated against the
-// shared vocabulary.
+// only on the resolved terminal. Outcome is validated against the
+// shared vocabulary: status "resolved" + resolution "merge"|"close",
+// and the merged-close guard is a resolution check.
 export function decidePr(inbox, itemId, action) {
   if (!["merge", "close"].includes(action)) {
     throw new Error(`unknown PR action: ${action}`);
   }
   const target = inbox["pr-review-merge"].find((i) => i.id === itemId);
   if (!target) throw new Error(`no such PR item: ${itemId}`);
-  if (target.status === "merged" && action === "close") {
+  if (target.resolution === "merge" && action === "close") {
     throw new Error("a merged PR cannot be closed");
   }
   if (target.status !== "open") throw new Error(`PR item ${itemId} was already decided`);
-  const outcome = action === "merge" ? "merged" : "closed";
-  if (!NEEDS_YOU_STATES.includes(outcome)) throw new Error(`unknown PR outcome: ${outcome}`);
+  const outcome = action === "merge" ? "merge" : "close";
+  // Outcome is derived from the validated action above, so it is always
+  // "merge" | "close"; the status written is "resolved" (shared vocabulary).
   return {
     ...inbox,
     "pr-review-merge": inbox["pr-review-merge"].map((i) =>
       i.id === itemId
-        ? { ...i, status: outcome, choice: action, decidedAt: new Date().toISOString() }
+        ? { ...i, status: "resolved", choice: action, resolution: outcome, decidedAt: new Date().toISOString() }
         : i
     ),
   };

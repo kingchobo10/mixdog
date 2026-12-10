@@ -13,6 +13,7 @@
 
 import { randomUUID } from "node:crypto";
 import { SESSION_STATES, assertTransitionSession } from "./status-vocabulary.js";
+import { getTemplate } from "./templates.js";
 
 export const DEFAULT_MAX_CONCURRENT_CHILD_SESSIONS = 4;
 
@@ -36,6 +37,11 @@ function assertValidGoal(goal) {
 
 export function createBot({ goal, template = null, maxConcurrentChildSessions = DEFAULT_MAX_CONCURRENT_CHILD_SESSIONS }) {
   assertValidGoal(goal);
+  // B-7 fix: validate the template id against the known set. A bot
+  // created against a nonexistent template used to pass silently.
+  if (template !== null && template !== undefined && !getTemplate(template)) {
+    throw new Error(`unknown template: ${String(template)}`);
+  }
   if (!Number.isInteger(maxConcurrentChildSessions) || maxConcurrentChildSessions < 1) {
     throw new Error("maxConcurrentChildSessions must be a positive integer");
   }
@@ -46,6 +52,10 @@ export function createBot({ goal, template = null, maxConcurrentChildSessions = 
     status: "active",
     isPrivateByDefault: true,
     maxConcurrentChildSessions,
+    // B-20 fix: autoResume is defined on every bot, not only after a
+    // PC-off event. Default false: there is no automatic resume —
+    // resuming requires an explicit user action (resumeBot).
+    autoResume: false,
     createdAt: new Date().toISOString(),
     lastActivityAt: null,
     childSessions: [],

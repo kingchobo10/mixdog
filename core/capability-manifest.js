@@ -316,11 +316,19 @@ export function manifestFromEffectiveRoute({
 // agents seam: values are the registry values AT EMIT TIME — the caller
 // passes the current directory listing (agentsFromDirectoryListing) and
 // the current provider registry. Nothing is cached from an earlier emit.
+// B-15 fix: providerConfigPresent is caller-measured, never inferred.
+// It used to be `providers.length > 0` — presence of providers in the
+// array, not presence of an actual provider config. A non-empty providers
+// list with no config (or vice versa) reported the wrong value. The
+// caller passes providerConfigPresent explicitly (default false = "no
+// config measured/present"); the providers array no longer decides it.
+// Mirrors manifestFromEffectiveRoute, which already takes it explicitly.
 export function agentsSnapshotFromRegistry({
   deviceId,
   registryAgents,
   providers = [],
   capabilities = [],
+  providerConfigPresent = false,
 } = {}) {
   const agents = agentsFromDirectoryListing(registryAgents);
   return createManifest({
@@ -329,7 +337,7 @@ export function agentsSnapshotFromRegistry({
     capabilities,
     providers,
     roles: agents,
-    boundary: { toolMode: null, providerConfigPresent: providers.length > 0 },
+    boundary: { toolMode: null, providerConfigPresent },
     agents,
   });
 }

@@ -1,20 +1,37 @@
 // MuseBot v2.1 — single entry point and single settings toggle.
 //
 // CORRECTED 2026-12-10 (user correction): new features default ON, not OFF.
-// MuseBot fuses with Mixdog. Once installed, it is ON immediately:
-// login, the 7 menus, and the 3 capability-manifest seams work at once.
-// There is NO code path that defaults MuseBot to OFF, and no OFF-state
-// test exists. A user can still switch it off in settings, but OFF is a
-// deliberate user action, never the default.
+// MuseBot fuses with Mixdog. Once installed, it is ON immediately by
+// default. There is NO code path that defaults MuseBot to OFF, and no
+// OFF-state test exists. A user can still switch it off in settings, but
+// OFF is a deliberate user action, never the default.
+//
+// What "ON at install" actually covers here (B-18 fix — the old header
+// claimed "login, the 7 menus, and the 3 capability-manifest seams work
+// at once", which the code did not do): the JS core (login state machine,
+// 7 menu definitions, capability-manifest seams, orchestrator, Needs You
+// decisions, scheduler, monitor, token guard) is present and probed in
+// this VM; the desktop IPC handlers + renderer screens that wire it to
+// the running app exist (bundle 1-4) but are only proven by a live
+// desktop run (PC-gated); the login authenticates nothing by itself —
+// it is a JS state machine, and real auth is PC-gated. Do not read this
+// header as end-to-end proof.
 //
 // Settings location (single place): the MuseBot settings section
 // (SettingsSection "musebot", see patches/02-menu-7.patch.md).
 
-export const BASE_COMMIT = "4f516f0e"; // mixdog baseline, v1.5.4
+export const BASE_COMMIT = "205f5580"; // mixdog baseline, bundle 1-4 branch base (B-5 fix: was "4f516f0e", stale since the branch moved; update on rebase, together with the probes that pin it)
 // MUSEBOT_VERSION is exported from ./musebot-settings.js (single source).
 
 // Install-time baseline check (DeepSeek review #11): the staged code is
 // built for BASE_COMMIT only. Throws on any other commit.
+// B-5 fix: the check itself was never called by production code, only by
+// probes. It is now enforced by the probe runner
+// (core/test/run-all-probes.mjs: the branch HEAD must DESCEND from
+// BASE_COMMIT via git merge-base --is-ancestor, not equal it — new
+// commits on top move HEAD) and must be called by the PC install path
+// before the first run; until then it remains a tripwire the test path
+// enforces.
 export function assertBaseline(commit) {
   if (commit !== BASE_COMMIT) {
     throw new Error(`baseline mismatch: expected ${BASE_COMMIT}, got ${String(commit)}`);
@@ -33,8 +50,15 @@ export function createConfig(overrides = {}) {
   return { ...DEFAULT_CONFIG, ...overrides };
 }
 
+import { readEnabled } from "./musebot-settings.js";
+
+// Enabled check for the in-memory config. Same OFF rule as readEnabled
+// (B-13): OFF is boolean false, numeric 0, or the string "false"
+// (case-insensitive, trimmed). Everything else (incl.
+// undefined/missing) is ON. Delegates so the two checks cannot drift
+// apart again.
 export function isEnabled(config = DEFAULT_CONFIG) {
-  return config.enabled !== false;
+  return readEnabled(config);
 }
 
 // MuseBot의 역할 — 정정 2026-12-10 (주인님).
@@ -88,3 +112,4 @@ export * from "./token-guard.js";
 export * from "./plugin-preservation.js";
 export * from "./monitor.js";
 export * from "./musebot-settings.js";
+export * from "./decompose.js";

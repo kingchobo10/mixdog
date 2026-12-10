@@ -45,15 +45,20 @@ export function buildDesktopOverride(menuSelection) {
 // menuSelection: the explicit override args from buildDesktopOverride, or
 // null. profile: parsed RouteProfile object | null. NEVER mutated, never
 // written. executingRole: the executing agent's role name (a shipped agent
-// directory name); its route is the profile lead.
+// directory name); its route is the profile lead. The literal "lead" is
+// also accepted as a pseudo-role meaning "the profile's designated lead
+// route" (B-4 fix): a lead claim (token-guard B1) requires
+// executingRole === "lead", and rejecting it here made the lead-claim
+// path unreachable end-to-end through guardExecCall. "lead" resolves via
+// routes.lead / leadFallback, never via a shipped agent directory.
 export function resolveCallRoute({ menuSelection = null, profile = null, executingRole = null } = {}) {
   if (menuSelection != null) {
     if (!menuSelection.provider || !menuSelection.model) {
       throw new Error("menu selection needs both provider and model");
     }
   }
-  if (executingRole != null && !SHIPPED_AGENT_ROLES.includes(executingRole)) {
-    throw new Error(`unknown executing role: ${executingRole} (must be a shipped agent directory name)`);
+  if (executingRole != null && executingRole !== "lead" && !SHIPPED_AGENT_ROLES.includes(executingRole)) {
+    throw new Error(`unknown executing role: ${executingRole} (must be a shipped agent directory name, or "lead")`);
   }
   const routes = profile?.routes && typeof profile.routes === "object" ? profile.routes : {};
   const profileLead = (executingRole ? routes[executingRole] : null)

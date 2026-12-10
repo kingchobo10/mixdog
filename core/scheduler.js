@@ -44,16 +44,63 @@ export function createSchedule({ time, task, enabled = true }) {
   };
 }
 
+// Local YYYY-MM-DD for a Date/ISO value. B-11 fix: shouldRun used to
+// default `today` to the UTC date (toISOString) while nowHHMM is local
+// time, so near local midnight the date and the HH:MM could belong to
+// different days and the once-per-minute dedup could misfire. Both the
+// default `today` and the lastRunAt date are now taken in the SAME
+// (runtime-local) basis. timeZone is an explicit override for tests:
+// localDateString("2026-12-11T15:30:00.000Z", "Asia/Seoul") is
+// "2026-12-12" (15:30Z is 00:30 KST the next day).
+export function localDateString(date = new Date(), timeZone) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) throw new Error(`localDateString needs a valid date (got: ${String(date)})`);
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(d);
+    const get = (type) => parts.find((p) => p.type === type).value;
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+// Local HH:MM for a Date/ISO value (same basis rule as localDateString:
+// lastRunAt is stored as an ISO UTC string, nowHHMM is local time, so
+// the minute comparison must convert lastRunAt to local time too —
+// slicing the UTC HH:MM out of the ISO string compares two different
+// clocks near midnight).
+export function localHHMM(date = new Date(), timeZone) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) throw new Error(`localHHMM needs a valid date (got: ${String(date)})`);
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone, hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(d);
+    const get = (type) => parts.find((p) => p.type === type).value;
+    // Some runtimes report midnight as hour "24" under h24; normalise.
+    const hour = get("hour") === "24" ? "00" : get("hour");
+    return `${hour}:${get("minute")}`;
+  }
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 // A schedule runs at most once per minute (DeepSeek review #5, verified by
 // execution): if lastRunAt is in the same YYYY-MM-DD + HH:MM minute, it
 // is NOT due again, even if the scheduler polls twice in that minute.
-// `today` is "YYYY-MM-DD" (defaults to the current UTC date).
-export function shouldRun(schedule, nowHHMM, today = new Date().toISOString().slice(0, 10)) {
+// `today` is "YYYY-MM-DD" in local time (defaults to the current local
+// date, same basis as nowHHMM — B-11 fix). lastRunAt is compared in
+// local date AND local HH:MM, not by slicing the UTC fields out of its
+// ISO string.
+export function shouldRun(schedule, nowHHMM, today = localDateString(new Date())) {
   if (!schedule.enabled) return false;
   if (schedule.time !== nowHHMM) return false;
   if (schedule.lastRunAt
-    && schedule.lastRunAt.slice(0, 10) === today
-    && schedule.lastRunAt.slice(11, 16) === nowHHMM) {
+    && localDateString(schedule.lastRunAt) === today
+    && localHHMM(schedule.lastRunAt) === nowHHMM) {
     return false;
   }
   return true;
